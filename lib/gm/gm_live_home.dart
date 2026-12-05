@@ -333,9 +333,9 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                       style: TextStyle(color: _muted, fontSize: 26, fontWeight: FontWeight.w500)),
                   const SizedBox(height: 12),
                   _SnapRow(
-                      height: (w) => w * 9 / 16 + 74,
-                      perView: 4.5,
-                      gap: 20,
+                      height: (w) => w * 9 / 16 + 62,
+                      perView: 5.5,
+                      gap: 14,
                       itemCount: popular.length,
                       itemBuilder: (i, width, onFocused) {
                         final (c, p) = popular[i];
@@ -360,9 +360,9 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                     style: TextStyle(color: _muted, fontSize: 26, fontWeight: FontWeight.w500)),
                 const SizedBox(height: 12),
                 _SnapRow(
-                    height: (w) => w * 9 / 16 + 74,
-                    perView: 4.5,
-                    gap: 20,
+                    height: (w) => w * 9 / 16 + 62,
+                    perView: 6.5,
+                    gap: 14,
                     itemCount: visible.length,
                     itemBuilder: (i, width, onFocused) {
                       final c = visible[i];
@@ -467,11 +467,16 @@ class _Hero extends StatelessWidget {
           ),
           if (p?.overview != null) ...[
             const SizedBox(height: 10),
-            Text(
-              p!.overview!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Color(0xFFDCE6EE), fontSize: 19, height: 1.35),
+            SizedBox(
+              height: 19 * 1.35 * 2 + 2,
+              child: _AutoScroll(
+                key: ValueKey(p!.id),
+                axis: Axis.vertical,
+                child: Text(
+                  p.overview!,
+                  style: const TextStyle(color: Color(0xFFDCE6EE), fontSize: 19, height: 1.35),
+                ),
+              ),
             ),
           ],
         ],
@@ -663,10 +668,21 @@ class _ProgramCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Text(p == null ? channel.name : _stripLive(p.name),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: _accent, fontSize: 21, fontWeight: FontWeight.w600)),
+            SizedBox(
+              height: 24,
+              child: focused
+                  ? _AutoScroll(
+                      axis: Axis.horizontal,
+                      child: Text(p == null ? channel.name : _stripLive(p.name),
+                          maxLines: 1,
+                          softWrap: false,
+                          style: const TextStyle(color: _accent, fontSize: 18, fontWeight: FontWeight.w600)),
+                    )
+                  : Text(p == null ? channel.name : _stripLive(p.name),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: _accent, fontSize: 18, fontWeight: FontWeight.w600)),
+            ),
             Row(
               children: [
                 Expanded(
@@ -676,11 +692,11 @@ class _ProgramCard extends StatelessWidget {
                         : '${_hhmm(p.start)}–${_hhmm(p.end)} · ${p.minutesLeft(now)} min kvar',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: _muted, fontSize: 16),
+                    style: const TextStyle(color: _muted, fontSize: 13),
                   ),
                 ),
                 Text(channel.name,
-                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
+                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
               ],
             ),
           ],
@@ -769,5 +785,57 @@ class _SnapRowState extends State<_SnapRow> {
         ),
       );
     },
+  );
+}
+
+/// Rullar innehåll som inte får plats: väntar, glider till slutet, väntar, hoppar tillbaka.
+class _AutoScroll extends StatefulWidget {
+  final Widget child;
+  final Axis axis;
+  const _AutoScroll({super.key, required this.child, this.axis = Axis.vertical});
+
+  @override
+  State<_AutoScroll> createState() => _AutoScrollState();
+}
+
+class _AutoScrollState extends State<_AutoScroll> {
+  final _ctrl = ScrollController();
+  bool _alive = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loop());
+  }
+
+  Future<void> _loop() async {
+    while (_alive) {
+      await Future<void>.delayed(const Duration(seconds: 3));
+      if (!_alive || !_ctrl.hasClients) return;
+      final max = _ctrl.position.maxScrollExtent;
+      if (max <= 0) return;
+      // ca 30 px/s, minst 2 s
+      final ms = (max / 30 * 1000).clamp(2000, 30000).toInt();
+      await _ctrl.animateTo(max, duration: Duration(milliseconds: ms), curve: Curves.linear);
+      if (!_alive) return;
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (!_alive || !_ctrl.hasClients) return;
+      _ctrl.jumpTo(0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _alive = false;
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    controller: _ctrl,
+    scrollDirection: widget.axis,
+    physics: const NeverScrollableScrollPhysics(),
+    child: widget.child,
   );
 }
