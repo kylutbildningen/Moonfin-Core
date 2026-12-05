@@ -286,14 +286,21 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
             ),
           ),
           SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(48, 28, 0, 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  height: 230,
-                  child: _Hero(channel: focused, program: heroProgram, now: now),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(48, 24, 48, 0),
+                  child: SizedBox(
+                    height: 200,
+                    child: _Hero(channel: focused, program: heroProgram, now: now),
+                  ),
                 ),
                 const SizedBox(height: 8),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(48, 0, 0, 32),
+                    children: [
                 SizedBox(
                   height: 52,
                   child: ListView.separated(
@@ -373,6 +380,9 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                     ),
                   ),
                 ],
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -397,14 +407,14 @@ class _Hero extends StatelessWidget {
       if (p?.season != null) 'Säsong ${p!.season}',
       if (p?.episode != null) 'Avsnitt ${p!.episode}',
     ];
-    return SizedBox(
-      width: 900,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 900),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
           Text(
-            p?.name ?? channel.name,
+            _stripLive(p?.name ?? channel.name),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(color: _accent, fontSize: 46, fontWeight: FontWeight.w700),
@@ -670,7 +680,7 @@ class _PopularCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Text(program.name,
+          Text(_stripLive(program.name),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: _accent, fontSize: 21, fontWeight: FontWeight.w600)),
@@ -693,3 +703,5 @@ class _PopularCard extends StatelessWidget {
     ),
   );
 }
+
+String _stripLive(String t) => t.replaceFirst(RegExp(r'^\s*live\s*:\s*', caseSensitive: false), '');
