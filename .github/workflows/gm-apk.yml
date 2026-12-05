@@ -58,7 +58,15 @@ jobs:
             echo "Inga GM-signeringshemligheter: bygget blir debug-signerat."
             exit 0
           fi
-          printf '%s' "$KS" | base64 --decode > android/app/release.keystore
+          # Tål radbrytningar/mellanslag från kopiering
+          printf '%s' "$KS" | tr -d ' \r\n\t' | base64 --decode > android/app/release.keystore
+          PW=$(printf '%s' "$PW" | tr -d '\r\n')
+          ALIAS=$(printf '%s' "$ALIAS" | tr -d ' \r\n')
+          if ! keytool -list -keystore android/app/release.keystore -storetype PKCS12 -storepass "$PW" -alias "${ALIAS:-gm}" >/dev/null 2>&1; then
+            echo "::error::Signeringsnyckeln gick inte att öppna: kontrollera GM_KEYSTORE_BASE64, GM_STORE_PASSWORD och GM_KEY_ALIAS"
+            exit 1
+          fi
+          echo "Signeringsnyckeln OK"
           cat > android/keystore.properties <<EOF
           storeFile=../release.keystore
           storeType=PKCS12
@@ -87,7 +95,6 @@ jobs:
           MOONFIN_APP_NAME: Moonfin GM
         run: |
           flutter build apk --release --flavor mobile \
-            --build-number ${{ github.run_number }} \
             --dart-define=DISTRIBUTION_CHANNEL=apk \
             --dart-define=GM_HUB_URL=$GM_HUB_URL
           mkdir -p out
