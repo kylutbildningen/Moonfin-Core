@@ -47,6 +47,8 @@ import '../../widgets/playback/stream_info_dialog.dart';
 import '../../widgets/player_volume_control.dart';
 import '../../widgets/track_selector_dialog.dart';
 import '../../widgets/live_tv/channel_carousel_overlay.dart';
+import '../../../gm/gm_hub.dart';
+import '../../../gm/gm_player_overlay.dart';
 import '../../widgets/live_tv/incomplete_recording.dart';
 import '../../widgets/live_tv/live_tv_recording_dialog.dart';
 import '../../widgets/live_tv/live_tv_recording_icon.dart';
@@ -101,6 +103,9 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
   }
 
   late int _currentIndex;
+
+  /// Goldenmonkey: Sappa-lik banner, kanalremsa och kanaltablå (bara TV + hubb).
+  GmPlayerController? _gm;
   bool _leavingPlayer = false;
   bool _infoVisible = true;
   Timer? _hideTimer;
@@ -258,6 +263,25 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
       _screensaverController.setPlaybackActive,
     );
     _currentIndex = widget.startIndex;
+    if (GmHub.enabled && PlatformDetection.isTV) {
+      _gm = GmPlayerController(
+        channels: _syncedChannels,
+        onTune: (i) => _switchChannel(i),
+        onMessage: (m) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(m)));
+        },
+      );
+      _gm!.addListener(() {
+        if (mounted) setState(() {});
+      });
+      _infoVisible = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _gm?.showBanner(_currentIndex);
+      });
+    }
     _applyPlayerDisplayMode();
     if (PlatformDetection.useDesktopUi) {
       unawaited(_syncFullscreen());
@@ -331,6 +355,7 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
 
   @override
   void dispose() {
+    _gm?.dispose();
     userDataSync.removeListener(_onChannelUserDataChanged);
     _screensaverPlayingSub?.cancel();
     _screensaverController.setPlaybackActive(false);
@@ -1052,10 +1077,11 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
       setState(() {
         _currentIndex = newIndex;
         _currentProgram = null;
-        _infoVisible = true;
+        _infoVisible = _gm == null;
       });
+      _gm?.showBanner(newIndex);
       await _playCurrentChannel();
-      _scheduleHide();
+      if (_gm == null) _scheduleHide();
     } finally {
       _isSwitching = false;
     }
@@ -1995,6 +2021,13 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
       return KeyEventResult.ignored;
     }
 
+    // Goldenmonkey: remsa/tablå äger tangenterna när de är öppna; annars
+    // tar de pil upp/ned när kontrollraden inte syns.
+    final gm = _gm;
+    if (gm != null && (gm.isOpen || !_infoVisible)) {
+      if (gm.handleKey(event, _currentIndex)) return KeyEventResult.handled;
+    }
+
     switch (event.logicalKey) {
       case LogicalKeyboardKey.closedCaptionToggle:
         if (event is KeyDownEvent && _hasSubtitleChoices) {
@@ -2029,6 +2062,13 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
         if (event is KeyDownEvent) unawaited(_showRecordingDialog());
         return KeyEventResult.handled;
       case LogicalKeyboardKey.arrowUp:
+        if (_gm != null) {
+          if (event is KeyDownEvent) {
+            _hideInfo();
+            _gm!.openStrip(_currentIndex);
+          }
+          return KeyEventResult.handled;
+        }
         if (PlatformDetection.isTV) {
           _showChannelCarousel();
           return KeyEventResult.handled;
@@ -2174,6 +2214,10 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
           _dismissChannelCarousel();
           return;
         }
+        if (_gm?.isOpen ?? false) {
+          _gm!.back();
+          return;
+        }
         if (_isGuidePickerOpen) {
           if (_guideBackController.consumeBackPress()) return;
           _closeGuideOverlay();
@@ -2231,7 +2275,8 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
                   if (_isCarouselOpen) _buildChannelCarouselOverlay(),
                   if (_infoVisible &&
                       !_isGuidePickerOpen &&
-                      !_isCarouselOpen) ...[
+                      !_isCarouselOpen &&
+                      !(_gm?.isOpen ?? false)) ...[
                     const Positioned.fill(
                       child: IgnorePointer(
                         child: ColoredBox(color: Color(0x4D000000)),
@@ -2244,6 +2289,8 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
                       !_isGuidePickerOpen &&
                       !_isCarouselOpen)
                     _buildChannelFailedCard(),
+                  if (_gm != null && !_isGuidePickerOpen && !_isCarouselOpen)
+                    GmPlayerOverlay(controller: _gm!),
                 ],
               ),
             ),
