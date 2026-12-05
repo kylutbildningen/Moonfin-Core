@@ -1,3 +1,4 @@
+import '../../gm/gm_sport_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
@@ -651,6 +652,14 @@ final appRouter = GoRouter(
         GoRoute(
           path: 'schedule',
           builder: (context, state) => const LiveTvScheduleScreen(),
+        ),
+        GoRoute(
+          path: 'sport',
+          builder: (context, state) => const GmSportScreen(),
+        ),
+        GoRoute(
+          path: 'ppv',
+          builder: (context, state) => const GmSportScreen(ppvOnly: true),
         ),
         GoRoute(
           path: 'recordings',

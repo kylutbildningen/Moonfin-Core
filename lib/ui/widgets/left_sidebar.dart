@@ -26,6 +26,7 @@ import '../../util/clock_format.dart';
 import '../../util/focus/dpad_keys.dart';
 import '../../util/focus/input_mode_tracker.dart';
 import '../../util/game_library.dart';
+import '../../gm/gm_hub.dart';
 import '../../util/live_tv_library.dart';
 import '../../util/overlay_color_palette.dart';
 import '../../util/platform_detection.dart';
@@ -882,6 +883,22 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
           current: _isActive(Destinations.liveTvGuide),
           onSelect: () => goTop(Destinations.liveTvGuide),
         ),
+      if (_showLiveTvButton && GmHub.enabled)
+        NavEntry(
+          id: 'gm-sport',
+          label: 'Sport',
+          icon: Icons.sports_soccer_rounded,
+          current: _isActive(Destinations.liveTvSport),
+          onSelect: () => goTop(Destinations.liveTvSport),
+        ),
+      if (_showLiveTvButton && GmHub.enabled)
+        NavEntry(
+          id: 'gm-ppv',
+          label: 'PPV',
+          icon: Icons.local_activity_rounded,
+          current: _isActive(Destinations.liveTvPpv),
+          onSelect: () => goTop(Destinations.liveTvPpv),
+        ),
       if (showSyncPlay)
         NavEntry(
           id: 'syncplay',
@@ -1609,6 +1626,40 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
                       }
                       _markNavigationAwayFromSidebar();
                       context.navigateTopLevel(Destinations.liveTvGuide);
+                    },
+                  ),
+                if (showLiveTv && GmHub.enabled)
+                  _SidebarItem(
+                    key: const ValueKey('sidebar-gm-sport'),
+                    icon: Icons.sports_soccer_rounded,
+                    label: 'Sport',
+                    baseColor: nextMainSidebarColor(),
+                    showLabel: _showLabels,
+                    onPressed: () {
+                      _onNavigate();
+                      if (_isActive(Destinations.liveTvSport)) {
+                        _exitSidebarToContent();
+                        return;
+                      }
+                      _markNavigationAwayFromSidebar();
+                      context.navigateTopLevel(Destinations.liveTvSport);
+                    },
+                  ),
+                if (showLiveTv && GmHub.enabled)
+                  _SidebarItem(
+                    key: const ValueKey('sidebar-gm-ppv'),
+                    icon: Icons.local_activity_rounded,
+                    label: 'PPV',
+                    baseColor: nextMainSidebarColor(),
+                    showLabel: _showLabels,
+                    onPressed: () {
+                      _onNavigate();
+                      if (_isActive(Destinations.liveTvPpv)) {
+                        _exitSidebarToContent();
+                        return;
+                      }
+                      _markNavigationAwayFromSidebar();
+                      context.navigateTopLevel(Destinations.liveTvPpv);
                     },
                   ),
                 if (showSyncPlay)

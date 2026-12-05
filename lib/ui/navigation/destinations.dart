@@ -111,6 +111,9 @@ class Destinations {
   static const liveTvRecordings = '/live-tv/recordings';
   static const liveTvSeriesRecordings = '/live-tv/series-recordings';
   static const liveTvPlayer = '/live-tv/player';
+  // Goldenmonkey: sport- och PPV-sidorna från EPG-hubben
+  static const liveTvSport = '/live-tv/sport';
+  static const liveTvPpv = '/live-tv/ppv';
 
   // Playback
   static const videoPlayer = '/player/video';

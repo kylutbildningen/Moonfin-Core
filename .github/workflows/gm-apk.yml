@@ -1,0 +1,97 @@
+# Goldenmonkey: bygger en Android-APK (telefon, surfplatta och Android TV) av
+# branchen gm-livetv. Appen installeras bredvid vanliga Moonfin (eget app-id).
+#
+# Signering: lägg in hemligheterna GM_KEYSTORE_BASE64, GM_STORE_PASSWORD och
+# GM_KEY_ALIAS (Settings -> Secrets and variables -> Actions) för att varje bygge
+# ska kunna installeras ovanpå det förra. Utan dem blir bygget debug-signerat med
+# en ny nyckel varje gång, och då måste appen avinstalleras före uppdatering.
+name: GM APK
+
+on:
+  push:
+    branches: [gm-livetv]
+  workflow_dispatch:
+
+concurrency:
+  group: gm-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.47.9'
+  GM_HUB_URL: 'http://192.168.1.194:8091'
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gm-gradle-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: gm-gradle-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Signering (om hemligheterna finns)
+        env:
+          KS: ${{ secrets.GM_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.GM_STORE_PASSWORD }}
+          ALIAS: ${{ secrets.GM_KEY_ALIAS }}
+        run: |
+          if [ -z "$KS" ]; then
+            echo "Inga GM-signeringshemligheter: bygget blir debug-signerat."
+            exit 0
+          fi
+          printf '%s' "$KS" | base64 --decode > android/app/release.keystore
+          cat > android/keystore.properties <<EOF
+          storeFile=../release.keystore
+          storeType=PKCS12
+          storePassword=$PW
+          keyAlias=${ALIAS:-gm}
+          keyPassword=$PW
+          EOF
+
+      - name: Begränsa Gradle-minne
+        run: |
+          mkdir -p ~/.gradle
+          cat >> ~/.gradle/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G -XX:ReservedCodeCacheSize=256m
+          kotlin.daemon.jvmargs=-Xmx2G
+          EOF
+
+      - name: Paket
+        run: flutter pub get
+
+      - name: Analys av GM-koden
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/gm lib/ui/widgets/left_sidebar.dart lib/ui/navigation
+
+      - name: Bygg APK
+        env:
+          MOONFIN_TEST_ID_SUFFIX: .gm
+          MOONFIN_APP_NAME: Moonfin GM
+        run: |
+          flutter build apk --release --flavor mobile \
+            --build-number ${{ github.run_number }} \
+            --dart-define=DISTRIBUTION_CHANNEL=apk \
+            --dart-define=GM_HUB_URL=$GM_HUB_URL
+          mkdir -p out
+          cp build/app/outputs/flutter-apk/app-mobile-release.apk "out/MoonfinGM-${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: MoonfinGM-apk
+          path: out/*.apk
+          retention-days: 30
