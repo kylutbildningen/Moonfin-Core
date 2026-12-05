@@ -18,9 +18,8 @@ const _bg = Color(0xFF06101A);
 const _card = Color(0xE61E4868);
 const _muted = Color(0xFFB9C9D6);
 const _accent = Color(0xFF4FD1C5);
-const _live = Color(0xFFD93A4A);
 const _chip = Color(0xD9285A7D);
-const _chanCard = Color(0xFF1C6AA8);
+const _chanCard = Color(0xB31C6AA8);
 
 class _Channel {
   final String id;
@@ -294,30 +293,42 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  height: 40,
-                  child: ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(48, 4, 48, 0),
-                    scrollDirection: Axis.horizontal,
-                    itemCount: _groups.length + 1,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (_, i) => i == _groups.length
-                        ? _Pill(
+                // Menyraden överst i mitten, som Sappas Apple TV-app.
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0x99203448),
+                        borderRadius: BorderRadius.circular(26),
+                        border: Border.all(color: const Color(0x33FFFFFF)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final g in _groups) ...[
+                            _Pill(
+                              label: g,
+                              selected: g == _group,
+                              onPressed: () {
+                                setState(() {
+                                  _group = g;
+                                  _focusedChannelId = null;
+                                });
+                                _loadPrograms();
+                              },
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          _Pill(
                             label: 'Tablå',
                             selected: false,
                             onPressed: () => context.push(Destinations.liveTvTabla),
-                          )
-                        : _Pill(
-                            label: _groups[i],
-                            selected: _groups[i] == _group,
-                            onPressed: () {
-                              setState(() {
-                                _group = _groups[i];
-                                _focusedChannelId = null;
-                              });
-                              _loadPrograms();
-                            },
                           ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
                 Padding(
@@ -525,13 +536,13 @@ class _Pill extends StatelessWidget {
     builder: (focused) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
       decoration: BoxDecoration(
-        color: selected ? _accent : const Color(0xFF0E1C2B),
+        color: selected ? const Color(0xFFE9F1F7) : Colors.transparent,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: focused ? Colors.white : Colors.transparent, width: 3),
       ),
       child: Text(label,
           style: TextStyle(
-              color: selected ? _bg : Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
+              color: selected ? const Color(0xFF0A1420) : Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
     ),
   );
 }
@@ -589,7 +600,7 @@ class _ChannelCard extends StatelessWidget {
                       child: Center(
                         child: logoUrl != null
                             ? FractionallySizedBox(
-                                heightFactor: 0.8,
+                                heightFactor: 0.9,
                                 child: BoundedNetworkImage(
                                     imageUrl: logoUrl!, fit: BoxFit.contain, maxWidth: 240),
                               )
@@ -708,8 +719,6 @@ class _ProgramCard extends StatelessWidget {
                           child: _logo(height: width * 9 / 16 * 0.4),
                         ),
                       ),
-                    if (p != null)
-                      const Positioned(top: 10, left: 10, child: _Tag(text: '● LIVE', color: _live)),
                     if (showChannelBadge && imageUrl != null)
                       Positioned(
                         right: 8,
@@ -736,7 +745,7 @@ class _ProgramCard extends StatelessWidget {
                         bottom: 0,
                         child: LinearProgressIndicator(
                           value: p.progressAt(now),
-                          minHeight: 5,
+                          minHeight: 3,
                           backgroundColor: Colors.white24,
                           color: _accent,
                         ),
