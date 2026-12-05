@@ -438,9 +438,31 @@ class _Hero extends StatelessWidget {
             style: const TextStyle(color: _accent, fontSize: 38, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 2),
-          Text(
-            p == null ? channel.name : '${_hhmm(p.start)} - ${_hhmm(p.end)}',
-            style: const TextStyle(color: _muted, fontSize: 17),
+          Row(
+            children: [
+              Text(
+                p == null ? channel.name : '${channel.name}   ${_hhmm(p.start)}–${_hhmm(p.end)}',
+                style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600),
+              ),
+              if (p != null) ...[
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 180,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                      value: p.progressAt(now),
+                      minHeight: 4,
+                      backgroundColor: Colors.white24,
+                      color: _accent,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text('${p.minutesLeft(now)} min kvar',
+                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
+              ],
+            ],
           ),
           if (tags.isNotEmpty) ...[
             const SizedBox(height: 6),
