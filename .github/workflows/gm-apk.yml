@@ -94,7 +94,11 @@ jobs:
           MOONFIN_TEST_ID_SUFFIX: .gm
           MOONFIN_APP_NAME: Moonfin GM
         run: |
+          BASE=$(grep -m1 '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          NAME="$BASE-gm $(TZ=Europe/Stockholm date +%d/%m\ %H:%M) (${GITHUB_SHA::7})"
+          CODE=$(TZ=Europe/Stockholm date +%y%j%H%M)
           flutter build apk --release --flavor mobile \
+            --build-name "$NAME" --build-number "$CODE" \
             --dart-define=DISTRIBUTION_CHANNEL=apk \
             --dart-define=GM_HUB_URL=$GM_HUB_URL
           mkdir -p out
