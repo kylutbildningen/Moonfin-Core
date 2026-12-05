@@ -12,8 +12,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:moonfin_native_video/moonfin_native_video.dart';
 
-import '../playback/media_kit_player_backend.dart';
-import '../preference/user_preferences.dart';
+import '../playback/media3_player_backend.dart';
 import '../util/platform_detection.dart';
 
 String _hhmm(DateTime t) =>
@@ -59,14 +58,15 @@ class GmCatchupScreen extends StatefulWidget {
 }
 
 class _GmCatchupScreenState extends State<GmCatchupScreen> {
-  // Android TV ritar mpv på en egen inbyggd videoyta (som live-spelaren), inte
-  // på en Flutter-textur. Där lånas appens mpv-spelare; annars en egen.
-  static bool get _native =>
-      PlatformDetection.useNativeVideoSurface && GetIt.instance.isRegistered<MediaKitPlayerBackend>();
-  late final bool _shared = _native;
-  late final Player _player =
-      _shared ? GetIt.instance<MediaKitPlayerBackend>().player : Player();
-  late final VideoController? _video = _shared ? null : VideoController(_player);
+  // Android: ExoPlayer (Media3) som appen redan använder, på dess egen videoyta.
+  // Övriga plattformar: media_kit med Flutter-textur.
+  static bool get _useMedia3 =>
+      PlatformDetection.isAndroid && GetIt.instance.isRegistered<Media3PlayerBackend>();
+  late final bool _m3 = _useMedia3;
+  Media3PlayerBackend get _media3 => GetIt.instance<Media3PlayerBackend>();
+  late final Player? _player = _m3 ? null : Player();
+  late final VideoController? _video = _m3 ? null : VideoController(_player!);
+  bool _playing = false;
   final _focus = FocusNode(debugLabel: 'gm-catchup');
   bool _infoVisible = true;
   bool _buffering = true;
@@ -77,14 +77,36 @@ class _GmCatchupScreenState extends State<GmCatchupScreen> {
   @override
   void initState() {
     super.initState();
-    _subs
-      ..add(_player.stream.buffering.listen((b) {
-        if (mounted) setState(() => _buffering = b);
-      }))
-      ..add(_player.stream.error.listen((e) {
-        if (mounted && e.isNotEmpty) setState(() => _error = e);
-      }));
-    unawaited(_player.open(Media(widget.url)));
+    if (_m3) {
+      final b = _media3;
+      _subs
+        ..add(b.bufferingStream.listen((v) {
+          if (mounted) setState(() => _buffering = v);
+        }))
+        ..add(b.playingStream.listen((v) {
+          if (mounted) setState(() => _playing = v);
+        }))
+        ..add(b.positionStream.listen((pos) {
+          if (mounted && _buffering && pos > Duration.zero) setState(() => _buffering = false);
+        }))
+        ..add(b.errorStream.listen((e) {
+          if (mounted) setState(() => _error = (e['message'] ?? e['error'] ?? e).toString());
+        }));
+      unawaited(b.play({'url': widget.url, 'container': 'ts', 'itemName': widget.title}));
+    } else {
+      final p = _player!;
+      _subs
+        ..add(p.stream.buffering.listen((v) {
+          if (mounted) setState(() => _buffering = v);
+        }))
+        ..add(p.stream.playing.listen((v) {
+          if (mounted) setState(() => _playing = v);
+        }))
+        ..add(p.stream.error.listen((e) {
+          if (mounted && e.isNotEmpty) setState(() => _error = e);
+        }));
+      unawaited(p.open(Media(widget.url)));
+    }
     _scheduleHide();
   }
 
@@ -95,12 +117,20 @@ class _GmCatchupScreenState extends State<GmCatchupScreen> {
       s.cancel();
     }
     _focus.dispose();
-    if (_shared) {
-      unawaited(_player.stop());
+    if (_m3) {
+      unawaited(_media3.stop());
     } else {
-      unawaited(_player.dispose());
+      unawaited(_player!.dispose());
     }
     super.dispose();
+  }
+
+  Future<void> _toggle() async {
+    if (_m3) {
+      _playing ? await _media3.pause() : await _media3.resume();
+    } else {
+      await _player!.playOrPause();
+    }
   }
 
   void _scheduleHide() {
@@ -122,17 +152,17 @@ class _GmCatchupScreenState extends State<GmCatchupScreen> {
         k == LogicalKeyboardKey.enter ||
         k == LogicalKeyboardKey.mediaPlayPause ||
         k == LogicalKeyboardKey.space) {
-      unawaited(_player.playOrPause());
+      unawaited(_toggle());
       _showInfo();
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.mediaPlay) {
-      unawaited(_player.play());
+      unawaited(_m3 ? _media3.resume() : _player!.play());
       _showInfo();
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.mediaPause) {
-      unawaited(_player.pause());
+      unawaited(_m3 ? _media3.pause() : _player!.pause());
       _showInfo();
       return KeyEventResult.handled;
     }
@@ -158,14 +188,8 @@ class _GmCatchupScreenState extends State<GmCatchupScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (_shared)
-              NativeVideoView(
-                player: _player,
-                fill: Colors.black,
-                videoOutput: 'gpu',
-                hardwareDecodingEnabled:
-                    GetIt.instance<UserPreferences>().get(UserPreferences.hardwareDecoding),
-              )
+            if (_m3)
+              const Media3VideoView(fill: Colors.black)
             else
               Video(controller: _video!, controls: NoVideoControls),
             if (_buffering && _error == null) const Center(child: CircularProgressIndicator()),
@@ -188,10 +212,8 @@ class _GmCatchupScreenState extends State<GmCatchupScreen> {
                 left: 48,
                 right: 48,
                 bottom: 36,
-                child: StreamBuilder<bool>(
-                  stream: _player.stream.playing,
-                  initialData: _player.state.playing,
-                  builder: (context, snap) => Container(
+                child: Builder(
+                  builder: (context) => Container(
                     padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
                     decoration: BoxDecoration(
                       color: const Color(0xE60B1724),
@@ -199,7 +221,7 @@ class _GmCatchupScreenState extends State<GmCatchupScreen> {
                     ),
                     child: Row(
                       children: [
-                        Icon(snap.data == true ? Icons.play_arrow : Icons.pause,
+                        Icon(_playing ? Icons.play_arrow : Icons.pause,
                             color: Colors.white, size: 30),
                         const SizedBox(width: 14),
                         Expanded(
