@@ -139,7 +139,7 @@ class _GmSportScreenState extends State<GmSportScreen> {
     return CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(48, 32, 48, 8),
+          padding: const EdgeInsets.fromLTRB(48, 24, 48, 4),
           sliver: SliverToBoxAdapter(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -166,6 +166,38 @@ class _GmSportScreenState extends State<GmSportScreen> {
             ),
           ),
         ),
+        // Kategorierna på en rad överst; bläddra i sidled som flikarna i Apple TV-appen.
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 64,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(48, 8, 48, 8),
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final s in _sports) ...[
+                  _Pill(
+                    label: s,
+                    selected: s == _sport,
+                    onPressed: () => setState(() => _sport = s),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                const SizedBox(width: 24),
+                _Pill(
+                  label: 'Visa tidigare sändningar',
+                  selected: _showPast,
+                  onPressed: () => setState(() => _showPast = !_showPast),
+                ),
+                const SizedBox(width: 10),
+                _Pill(
+                  label: 'Uppdatera',
+                  selected: false,
+                  onPressed: () => _load(force: true),
+                ),
+              ],
+            ),
+          ),
+        ),
         if (featured.isNotEmpty)
           SliverToBoxAdapter(
             child: SizedBox(
@@ -183,35 +215,6 @@ class _GmSportScreenState extends State<GmSportScreen> {
               ),
             ),
           ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(48, 16, 48, 12),
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (final s in _sports)
-                  _Pill(
-                    label: s,
-                    selected: s == _sport,
-                    onPressed: () => setState(() => _sport = s),
-                  ),
-                const SizedBox(width: 24),
-                _Pill(
-                  label: 'Visa tidigare sändningar',
-                  selected: _showPast,
-                  onPressed: () => setState(() => _showPast = !_showPast),
-                ),
-                _Pill(
-                  label: 'Uppdatera',
-                  selected: false,
-                  onPressed: () => _load(force: true),
-                ),
-              ],
-            ),
-          ),
-        ),
         if (events.isEmpty)
           const SliverToBoxAdapter(
             child: Padding(

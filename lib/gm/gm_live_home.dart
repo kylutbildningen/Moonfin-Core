@@ -20,6 +20,7 @@ const _muted = Color(0xFFB9C9D6);
 const _accent = Color(0xFF4FD1C5);
 const _live = Color(0xFFD93A4A);
 const _chip = Color(0xD9285A7D);
+const _chanCard = Color(0xFF1C6AA8);
 
 class _Channel {
   final String id;
@@ -44,6 +45,8 @@ class _Program {
   final String? imageTag;
   final int? season;
   final int? episode;
+  final bool isSeries;
+  final int? year;
 
   _Program.fromJson(Map<String, dynamic> j)
     : id = j['Id']?.toString() ?? '',
@@ -56,7 +59,9 @@ class _Program {
       genres = [for (final g in (j['Genres'] as List? ?? const [])) g.toString()],
       imageTag = (j['ImageTags'] as Map?)?['Primary'] as String?,
       season = (j['ParentIndexNumber'] as num?)?.toInt(),
-      episode = (j['IndexNumber'] as num?)?.toInt();
+      episode = (j['IndexNumber'] as num?)?.toInt(),
+      isSeries = j['IsSeries'] == true,
+      year = (j['ProductionYear'] as num?)?.toInt();
 
   bool isOnAt(DateTime t) => !t.isBefore(start) && t.isBefore(end);
 
@@ -289,24 +294,13 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(48, 24, 48, 0),
-                  child: SizedBox(
-                    height: 200,
-                    child: _Hero(channel: focused, program: heroProgram, now: now),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(48, 0, 0, 32),
-                    children: [
                 SizedBox(
-                  height: 52,
+                  height: 40,
                   child: ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(48, 4, 48, 0),
                     scrollDirection: Axis.horizontal,
                     itemCount: _groups.length + 1,
-                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
                     itemBuilder: (_, i) => i == _groups.length
                         ? _Pill(
                             label: 'Tablå',
@@ -314,77 +308,82 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                             onPressed: () => context.push(Destinations.liveTvTabla),
                           )
                         : _Pill(
-                      label: _groups[i],
-                      selected: _groups[i] == _group,
-                      onPressed: () {
-                        setState(() {
-                          _group = _groups[i];
-                          _focusedChannelId = null;
-                        });
-                        _loadPrograms();
-                      },
-                    ),
+                            label: _groups[i],
+                            selected: _groups[i] == _group,
+                            onPressed: () {
+                              setState(() {
+                                _group = _groups[i];
+                                _focusedChannelId = null;
+                              });
+                              _loadPrograms();
+                            },
+                          ),
                   ),
                 ),
-                const SizedBox(height: 16),
-                if (popular.isNotEmpty) ...[
-                  const SizedBox(height: 18),
-                  const Text('Populärt på TV just nu',
-                      style: TextStyle(color: _muted, fontSize: 26, fontWeight: FontWeight.w500)),
-                  const SizedBox(height: 12),
-                  _SnapRow(
-                      height: (w) => w * 9 / 16 + 62,
-                      perView: 5.5,
-                      gap: 14,
-                      itemCount: popular.length,
-                      itemBuilder: (i, width, onFocused) {
-                        final (c, p) = popular[i];
-                        return _ProgramCard(
-                          width: width,
-                          channel: c,
-                          program: p,
-                          imageUrl: _programImage(p, maxWidth: 640),
-                          now: now,
-                          autofocus: i == 0,
-                          onFocus: () {
-                            onFocused();
-                            if (_focusedChannelId != c.id) setState(() => _focusedChannelId = c.id);
-                          },
-                          onPressed: () => _play(c),
-                        );
-                      },
-                    ),
-                ],
-                const SizedBox(height: 22),
-                const Text('Kanaler',
-                    style: TextStyle(color: _muted, fontSize: 26, fontWeight: FontWeight.w500)),
-                const SizedBox(height: 12),
-                _SnapRow(
-                    height: (w) => w * 9 / 16 + 62,
-                    perView: 6.5,
-                    gap: 14,
-                    itemCount: visible.length,
-                    itemBuilder: (i, width, onFocused) {
-                      final c = visible[i];
-                      final p = _nowOn(c.id, now);
-                      return _ProgramCard(
-                        width: width,
-                        channel: c,
-                        program: p,
-                        imageUrl: _programImage(p, maxWidth: 640),
-                        logoUrl: _channelLogo(c),
-                        showChannelBadge: true,
-                        now: now,
-                        autofocus: popular.isEmpty && i == 0,
-                        onFocus: () {
-                          onFocused();
-                          if (_focusedChannelId != c.id) setState(() => _focusedChannelId = c.id);
-                          if (i > 50 && !_programs.containsKey(c.id)) _loadPrograms();
-                        },
-                        onPressed: () => _play(c),
-                      );
-                    },
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(48, 12, 48, 0),
+                  child: SizedBox(
+                    height: 170,
+                    child: _Hero(channel: focused, program: heroProgram, now: now),
                   ),
+                ),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(48, 0, 0, 32),
+                    children: [
+                      _SnapRow(
+                        height: (w) => w * 0.62 + 16,
+                        perView: 6.5,
+                        gap: 12,
+                        itemCount: visible.length,
+                        itemBuilder: (i, width, onFocused) {
+                          final c = visible[i];
+                          return _ChannelCard(
+                            width: width,
+                            channel: c,
+                            logoUrl: _channelLogo(c),
+                            now: _nowOn(c.id, now),
+                            next: _nextOn(c.id, now),
+                            time: now,
+                            autofocus: i == 0,
+                            onFocus: () {
+                              onFocused();
+                              if (_focusedChannelId != c.id) setState(() => _focusedChannelId = c.id);
+                              if (i > 50 && !_programs.containsKey(c.id)) _loadPrograms();
+                            },
+                            onPressed: () => _play(c),
+                          );
+                        },
+                      ),
+                      if (popular.isNotEmpty) ...[
+                        const SizedBox(height: 18),
+                        const Text('Populärt på TV just nu',
+                            style: TextStyle(color: _muted, fontSize: 24, fontWeight: FontWeight.w500)),
+                        const SizedBox(height: 10),
+                        _SnapRow(
+                          height: (w) => w * 9 / 16 + 62,
+                          perView: 4.5,
+                          gap: 16,
+                          itemCount: popular.length,
+                          itemBuilder: (i, width, onFocused) {
+                            final (c, p) = popular[i];
+                            return _ProgramCard(
+                              width: width,
+                              channel: c,
+                              program: p,
+                              imageUrl: _programImage(p, maxWidth: 640),
+                              logoUrl: _channelLogo(c),
+                              now: now,
+                              onFocus: () {
+                                onFocused();
+                                if (_focusedChannelId != c.id) setState(() => _focusedChannelId = c.id);
+                              },
+                              onPressed: () => _play(c),
+                            );
+                          },
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -407,13 +406,16 @@ class _Hero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = program;
+    // Som Sappa: titel, tid, märken (serie, genre, år, säsong, avsnitt) och beskrivning.
     final tags = <String>[
-      if (p != null) ...p.genres.map(_svGenre).toSet().take(2),
+      if (p != null && p.isSeries) 'Serie',
+      if (p != null) ...p.genres.map(_svGenre).toSet().where((g) => g != 'Serie').take(2),
+      if (p?.year != null) '${p!.year}',
       if (p?.season != null) 'Säsong ${p!.season}',
       if (p?.episode != null) 'Avsnitt ${p!.episode}',
     ];
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 900),
+      constraints: const BoxConstraints(maxWidth: 820),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.end,
@@ -422,59 +424,31 @@ class _Hero extends StatelessWidget {
             _stripLive(p?.name ?? channel.name),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: _accent, fontSize: 46, fontWeight: FontWeight.w700),
+            style: const TextStyle(color: _accent, fontSize: 38, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Flexible(
-                child: Text(
-                  p == null ? channel.name : '${channel.name}  ${_hhmm(p.start)}–${_hhmm(p.end)}'
-                      '${p.episodeTitle != null ? ' · ${p.episodeTitle}' : ''}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: _muted, fontSize: 20),
-                ),
-              ),
-              if (p != null) ...[
-                const SizedBox(width: 14),
-                SizedBox(
-                  width: 200,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(3),
-                    child: LinearProgressIndicator(
-                      value: p.progressAt(now),
-                      minHeight: 5,
-                      backgroundColor: Colors.white24,
-                      color: _accent,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Text('${p.minutesLeft(now)} min kvar',
-                    style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
-              ],
-            ],
+          const SizedBox(height: 2),
+          Text(
+            p == null ? channel.name : '${_hhmm(p.start)} - ${_hhmm(p.end)}',
+            style: const TextStyle(color: _muted, fontSize: 17),
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              if (p != null) const _Tag(text: '● LIVE', color: _live),
-              for (final t in tags) _Tag(text: t, color: _chip),
-            ],
-          ),
+          if (tags.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [for (final t in tags) _Tag(text: t, color: _chip)],
+            ),
+          ],
           if (p?.overview != null) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             SizedBox(
-              height: 19 * 1.35 * 2 + 2,
+              height: 17 * 1.3 * 2 + 2,
               child: _AutoScroll(
                 key: ValueKey(p!.id),
                 axis: Axis.vertical,
                 child: Text(
                   p.overview!,
-                  style: const TextStyle(color: Color(0xFFDCE6EE), fontSize: 19, height: 1.35),
+                  style: const TextStyle(color: Color(0xFFDCE6EE), fontSize: 17, height: 1.3),
                 ),
               ),
             ),
@@ -492,10 +466,10 @@ class _Tag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(7)),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6)),
     child: Text(text,
-        style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
+        style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
   );
 }
 
@@ -549,7 +523,7 @@ class _Pill extends StatelessWidget {
     radius: BorderRadius.circular(22),
     onPressed: onPressed,
     builder: (focused) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
       decoration: BoxDecoration(
         color: selected ? _accent : const Color(0xFF0E1C2B),
         borderRadius: BorderRadius.circular(22),
@@ -557,9 +531,113 @@ class _Pill extends StatelessWidget {
       ),
       child: Text(label,
           style: TextStyle(
-              color: selected ? _bg : Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
+              color: selected ? _bg : Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
     ),
   );
+}
+
+class _ChannelCard extends StatelessWidget {
+  final double width;
+  final _Channel channel;
+  final String? logoUrl;
+  final _Program? now;
+  final _Program? next;
+  final DateTime time;
+  final bool autofocus;
+  final VoidCallback onFocus;
+  final VoidCallback onPressed;
+
+  const _ChannelCard({
+    required this.width,
+    required this.channel,
+    required this.logoUrl,
+    required this.now,
+    required this.next,
+    required this.time,
+    required this.autofocus,
+    required this.onFocus,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final n = now;
+    final x = next;
+    return _Focusable(
+      autofocus: autofocus,
+      onFocus: onFocus,
+      onPressed: onPressed,
+      builder: (focused) => AnimatedScale(
+        scale: focused ? 1.06 : 1,
+        duration: const Duration(milliseconds: 120),
+        child: Container(
+          width: width,
+          margin: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+          decoration: BoxDecoration(
+            color: _chanCard,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: focused ? Colors.white : Colors.transparent, width: 3),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: Center(
+                        child: logoUrl != null
+                            ? FractionallySizedBox(
+                                heightFactor: 0.8,
+                                child: BoundedNetworkImage(
+                                    imageUrl: logoUrl!, fit: BoxFit.contain, maxWidth: 240),
+                              )
+                            : Text(channel.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                      ),
+                    ),
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: Text(channel.number,
+                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                n == null ? 'Ingen tablå' : '${_hhmm(n.start)} ${_stripLive(n.name)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 4),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(2),
+                child: LinearProgressIndicator(
+                  value: n?.progressAt(time) ?? 0,
+                  minHeight: 3,
+                  backgroundColor: Colors.white24,
+                  color: _accent,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                x == null ? '' : '${_hhmm(x.start)} ${_stripLive(x.name)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Color(0xFFD8E8F4), fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _ProgramCard extends StatelessWidget {
@@ -695,8 +773,15 @@ class _ProgramCard extends StatelessWidget {
                     style: const TextStyle(color: _muted, fontSize: 13),
                   ),
                 ),
-                Text(channel.name,
-                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                if (logoUrl != null && !showChannelBadge)
+                  SizedBox(
+                    height: 18,
+                    width: 44,
+                    child: BoundedNetworkImage(imageUrl: logoUrl!, fit: BoxFit.contain, maxWidth: 120),
+                  )
+                else
+                  Text(channel.name,
+                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
               ],
             ),
           ],
