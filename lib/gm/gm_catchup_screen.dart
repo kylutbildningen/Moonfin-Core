@@ -7,8 +7,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:get_it/get_it.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:moonfin_native_video/moonfin_native_video.dart';
+
+import '../playback/media_kit_player_backend.dart';
+import '../preference/user_preferences.dart';
+import '../util/platform_detection.dart';
 
 String _hhmm(DateTime t) =>
     '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -53,8 +59,14 @@ class GmCatchupScreen extends StatefulWidget {
 }
 
 class _GmCatchupScreenState extends State<GmCatchupScreen> {
-  late final Player _player = Player();
-  late final VideoController _video = VideoController(_player);
+  // Android TV ritar mpv på en egen inbyggd videoyta (som live-spelaren), inte
+  // på en Flutter-textur. Där lånas appens mpv-spelare; annars en egen.
+  static bool get _native =>
+      PlatformDetection.useNativeVideoSurface && GetIt.instance.isRegistered<MediaKitPlayerBackend>();
+  late final bool _shared = _native;
+  late final Player _player =
+      _shared ? GetIt.instance<MediaKitPlayerBackend>().player : Player();
+  late final VideoController? _video = _shared ? null : VideoController(_player);
   final _focus = FocusNode(debugLabel: 'gm-catchup');
   bool _infoVisible = true;
   bool _buffering = true;
@@ -83,7 +95,11 @@ class _GmCatchupScreenState extends State<GmCatchupScreen> {
       s.cancel();
     }
     _focus.dispose();
-    unawaited(_player.dispose());
+    if (_shared) {
+      unawaited(_player.stop());
+    } else {
+      unawaited(_player.dispose());
+    }
     super.dispose();
   }
 
@@ -142,7 +158,16 @@ class _GmCatchupScreenState extends State<GmCatchupScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Video(controller: _video, controls: NoVideoControls),
+            if (_shared)
+              NativeVideoView(
+                player: _player,
+                fill: Colors.black,
+                videoOutput: 'gpu',
+                hardwareDecodingEnabled:
+                    GetIt.instance<UserPreferences>().get(UserPreferences.hardwareDecoding),
+              )
+            else
+              Video(controller: _video!, controls: NoVideoControls),
             if (_buffering && _error == null) const Center(child: CircularProgressIndicator()),
             if (_error != null)
               Center(
