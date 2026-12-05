@@ -138,8 +138,52 @@ class _GmSportScreenState extends State<GmSportScreen> {
         .toList();
     return CustomScrollView(
       slivers: [
+        // Kategorierna i en menyrad överst, samma stil som Live-startsidan (Sappa/Apple TV).
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(48, 10, 48, 0),
+            child: Container(
+              height: 48,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+              decoration: BoxDecoration(
+                color: const Color(0x99203448),
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(color: const Color(0x33FFFFFF)),
+              ),
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final s in _sports) ...[
+                    _Pill(
+                      label: s,
+                      selected: s == _sport,
+                      onPressed: () => setState(() => _sport = s),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  Container(
+                    width: 1,
+                    margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    color: const Color(0x55FFFFFF),
+                  ),
+                  _Pill(
+                    label: 'Visa tidigare',
+                    selected: _showPast,
+                    onPressed: () => setState(() => _showPast = !_showPast),
+                  ),
+                  const SizedBox(width: 4),
+                  _Pill(
+                    label: 'Uppdatera',
+                    selected: false,
+                    onPressed: () => _load(force: true),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(48, 24, 48, 4),
+          padding: const EdgeInsets.fromLTRB(48, 14, 48, 4),
           sliver: SliverToBoxAdapter(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -161,38 +205,6 @@ class _GmSportScreenState extends State<GmSportScreen> {
                         : 'Sport på TV och PPV, en rad per match',
                     style: const TextStyle(color: _muted, fontSize: 18),
                   ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        // Kategorierna på en rad överst; bläddra i sidled som flikarna i Apple TV-appen.
-        SliverToBoxAdapter(
-          child: SizedBox(
-            height: 64,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(48, 8, 48, 8),
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (final s in _sports) ...[
-                  _Pill(
-                    label: s,
-                    selected: s == _sport,
-                    onPressed: () => setState(() => _sport = s),
-                  ),
-                  const SizedBox(width: 10),
-                ],
-                const SizedBox(width: 24),
-                _Pill(
-                  label: 'Visa tidigare sändningar',
-                  selected: _showPast,
-                  onPressed: () => setState(() => _showPast = !_showPast),
-                ),
-                const SizedBox(width: 10),
-                _Pill(
-                  label: 'Uppdatera',
-                  selected: false,
-                  onPressed: () => _load(force: true),
                 ),
               ],
             ),
@@ -312,20 +324,20 @@ class _Pill extends StatelessWidget {
       onPressed: onPressed,
       builder: (focused) => AnimatedContainer(
         duration: const Duration(milliseconds: 120),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
         decoration: BoxDecoration(
-          color: selected ? _accent : _card,
+          color: selected ? const Color(0xFFE9F1F7) : Colors.transparent,
           borderRadius: BorderRadius.circular(22),
           border: Border.all(
             color: focused ? Colors.white : Colors.transparent,
-            width: 3,
+            width: 2.5,
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? _bg : Colors.white,
-            fontSize: 18,
+            color: selected ? const Color(0xFF0A1420) : Colors.white,
+            fontSize: 15,
             fontWeight: FontWeight.w600,
           ),
         ),

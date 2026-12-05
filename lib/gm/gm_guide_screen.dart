@@ -412,15 +412,22 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                height: 44,
+              // Samma menyrad som Live-start och Sport: dag, live, grupper och kategorier.
+              Container(
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0x99203448),
+                  borderRadius: BorderRadius.circular(26),
+                  border: Border.all(color: const Color(0x33FFFFFF)),
+                ),
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   children: [
                     _Button(label: _dayLabel(_day, today), icon: Icons.calendar_today, onPressed: _pickDay),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 4),
                     _Button(label: 'Hoppa till Live', icon: Icons.live_tv, onPressed: _jumpToLive),
-                    const SizedBox(width: 22),
+                    const _Divider(),
                     for (final g in _groups) ...[
                       _Button(
                         label: g,
@@ -431,25 +438,16 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
                           if (_vScroll.hasClients) _vScroll.jumpTo(0);
                         }),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 4),
                     ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 40,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
+                    const _Divider(),
                     for (final cat in _categoryNames) ...[
                       _Button(
-                        label: cat,
-                        small: true,
+                        label: cat == 'Alla' ? 'Alla kategorier' : cat,
                         selected: cat == _category,
                         onPressed: () => setState(() => _category = cat),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 4),
                     ],
                   ],
                 ),
@@ -896,14 +894,12 @@ class _Button extends StatefulWidget {
   final String label;
   final IconData? icon;
   final bool selected;
-  final bool small;
   final VoidCallback onPressed;
   const _Button({
     required this.label,
     required this.onPressed,
     this.icon,
     this.selected = false,
-    this.small = false,
   });
 
   @override
@@ -916,24 +912,24 @@ class _ButtonState extends State<_Button> {
   @override
   Widget build(BuildContext context) {
     final w = widget;
-    final fg = w.selected ? _bg : Colors.white;
+    final fg = w.selected ? const Color(0xFF0A1420) : Colors.white;
     return InkWell(
       borderRadius: BorderRadius.circular(20),
       onTap: w.onPressed,
       onFocusChange: (f) => setState(() => _focused = f),
       child: Container(
-        padding: EdgeInsets.symmetric(horizontal: w.small ? 14 : 16, vertical: w.small ? 6 : 9),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
         decoration: BoxDecoration(
-          color: w.selected ? _accent : const Color(0xFF16304A),
+          color: w.selected ? const Color(0xFFE9F1F7) : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: _focused ? Colors.white : Colors.transparent, width: 2.5),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (w.icon != null) ...[Icon(w.icon, size: 18, color: fg), const SizedBox(width: 6)],
+            if (w.icon != null) ...[Icon(w.icon, size: 16, color: fg), const SizedBox(width: 6)],
             Text(w.label,
-                style: TextStyle(color: fg, fontSize: w.small ? 14 : 16, fontWeight: FontWeight.w600)),
+                style: TextStyle(color: fg, fontSize: 15, fontWeight: FontWeight.w600)),
           ],
         ),
       ),
@@ -986,5 +982,16 @@ class _AutoScrollState extends State<_AutoScroll> {
     controller: _ctrl,
     physics: const NeverScrollableScrollPhysics(),
     child: widget.child,
+  );
+}
+
+class _Divider extends StatelessWidget {
+  const _Divider();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 1,
+    margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    color: const Color(0x55FFFFFF),
   );
 }
