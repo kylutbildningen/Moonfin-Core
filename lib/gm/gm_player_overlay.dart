@@ -85,7 +85,8 @@ class GmPlayerController extends ChangeNotifier {
   final void Function(String message) onMessage;
 
   /// Spela ett sänt program (url från hubbens /catchup/).
-  final Future<void> Function(String url, GmProg program, GuideChannel channel) onCatchup;
+  /// [live] = "Börja om" på programmet som pågår.
+  final Future<void> Function(String url, GmProg program, GuideChannel channel, bool live) onCatchup;
 
   GmPlayerController({
     required this.channels,
@@ -105,6 +106,9 @@ class GmPlayerController extends ChangeNotifier {
   int stripIndex = 0;
   int stripFirst = 0;
   int epgIndex = 0;
+
+  /// Kanalen som spelas just nu (för "Börja om").
+  int playingIndex = 0;
 
   static const stripFull = 6; // hela kort i remsan; ett halvt till syns i kanten
 
@@ -188,6 +192,7 @@ class GmPlayerController extends ChangeNotifier {
 
   void showBanner(int index) {
     _startTick();
+    playingIndex = index;
     bannerIndex = index;
     if (!isOpen) mode = GmOverlayMode.banner;
     unawaited(_ensure(index, radius: 2));
@@ -203,6 +208,7 @@ class GmPlayerController extends ChangeNotifier {
 
   void openStrip(int currentIndex) {
     _startTick();
+    playingIndex = currentIndex;
     _bannerTimer?.cancel();
     mode = GmOverlayMode.strip;
     stripIndex = currentIndex;
@@ -307,9 +313,21 @@ class GmPlayerController extends ChangeNotifier {
             final now = DateTime.now();
             if (p.isOnAt(now)) {
               final target = stripIndex;
-              mode = GmOverlayMode.none;
-              notifyListeners();
-              if (target != currentIndex) unawaited(onTune(target));
+              if (target == currentIndex) {
+                // Samma kanal: börja om programmet från början
+                final url = GmHub.instance.startOverUrl(c.name, p.start, p.end);
+                if (url == null) {
+                  onMessage('Börja om finns inte för den här kanalen.');
+                } else {
+                  mode = GmOverlayMode.none;
+                  notifyListeners();
+                  unawaited(onCatchup(url, p, c, true));
+                }
+              } else {
+                mode = GmOverlayMode.none;
+                notifyListeners();
+                unawaited(onTune(target));
+              }
             } else if (p.isPastAt(now)) {
               final url = GmHub.instance.catchupUrl(c.name, p.start, p.end);
               if (url == null) {
@@ -319,7 +337,7 @@ class GmPlayerController extends ChangeNotifier {
               } else {
                 mode = GmOverlayMode.none;
                 notifyListeners();
-                unawaited(onCatchup(url, p, c));
+                unawaited(onCatchup(url, p, c, false));
               }
             } else {
               onMessage('${p.name} börjar ${_hhmm(p.start)}.');
@@ -651,6 +669,17 @@ class _Epg extends StatelessWidget {
     }
     final i = c.epgIndex.clamp(0, list.length - 1);
     final mainW = width * 0.5;
+    String? hintFor(GmProg p, GuideChannel ch) {
+      if (p.isOnAt(now)) {
+        if (c.stripIndex != c.playingIndex) return 'OK: byt till kanalen';
+        return GmHub.instance.startOverUrl(ch.name, p.start, p.end) != null ? 'OK: ↺ Börja om' : null;
+      }
+      if (p.isPastAt(now)) {
+        return GmHub.instance.catchupUrl(ch.name, p.start, p.end) != null ? 'OK: ↻ Spela upp' : null;
+      }
+      return null;
+    }
+
     final sideW = width * 0.22;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -661,7 +690,15 @@ class _Epg extends StatelessWidget {
           child: i > 0 ? _SmallProg(c: c, p: list[i - 1], now: now, alignRight: true) : null,
         ),
         const SizedBox(width: 16),
-        SizedBox(width: mainW, child: _BigProg(c: c, p: list[i], now: now)),
+        SizedBox(
+          width: mainW,
+          child: _BigProg(
+            c: c,
+            p: list[i],
+            now: now,
+            hint: hintFor(list[i], ch),
+          ),
+        ),
         const SizedBox(width: 16),
         SizedBox(
           width: sideW,
@@ -676,7 +713,8 @@ class _BigProg extends StatelessWidget {
   final GmPlayerController c;
   final GmProg p;
   final DateTime now;
-  const _BigProg({required this.c, required this.p, required this.now});
+  final String? hint;
+  const _BigProg({required this.c, required this.p, required this.now, this.hint});
 
   @override
   Widget build(BuildContext context) {
@@ -746,6 +784,7 @@ class _BigProg extends StatelessWidget {
                     children: [
                       if (live) const _Tag('● LIVE', _live),
                       for (final t in tags) _Tag(t, _chip),
+                      if (hint != null) _Tag(hint!, const Color(0xFF39C6C0)),
                     ],
                   ),
                   if (p.overview != null) ...[

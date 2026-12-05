@@ -48,6 +48,10 @@ class GmCatchupScreen extends StatefulWidget {
   final DateTime start;
   final DateTime end;
 
+  /// "Börja om" på ett program som pågår: man kan inte spola förbi nuet, och
+  /// när strömmen tar slut går man tillbaka till live.
+  final bool live;
+
   const GmCatchupScreen({
     super.key,
     required this.url,
@@ -55,6 +59,7 @@ class GmCatchupScreen extends StatefulWidget {
     required this.channelName,
     required this.start,
     required this.end,
+    this.live = false,
   });
 
   /// Öppnar spelaren; returnerar när den stängs.
@@ -65,6 +70,7 @@ class GmCatchupScreen extends StatefulWidget {
     required String channelName,
     required DateTime start,
     required DateTime end,
+    bool live = false,
   }) =>
       Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => GmCatchupScreen(
@@ -73,6 +79,7 @@ class GmCatchupScreen extends StatefulWidget {
           channelName: channelName,
           start: start,
           end: end,
+          live: live,
         ),
       ));
 
@@ -178,6 +185,12 @@ class _GmCatchupScreenState extends State<GmCatchupScreen> {
 
   void _onEnded() {
     if (!mounted || _ended) return;
+    if (widget.live) {
+      // Ikapp med sändningen: tillbaka till live-spelaren
+      _ended = true;
+      Navigator.of(context).maybePop();
+      return;
+    }
     setState(() => _ended = true);
     _showInfo(keep: true);
   }
@@ -203,7 +216,11 @@ class _GmCatchupScreenState extends State<GmCatchupScreen> {
   }
 
   void _seekBy(Duration delta) {
-    final max = _total - const Duration(seconds: 30);
+    var max = _total - const Duration(seconds: 30);
+    if (widget.live) {
+      final edge = DateTime.now().difference(widget.start) - const Duration(seconds: 45);
+      if (edge < max) max = edge;
+    }
     var t = (_target ?? _current) + delta;
     if (t < Duration.zero) t = Duration.zero;
     if (t > max) t = max;
@@ -368,7 +385,9 @@ class _GmCatchupScreenState extends State<GmCatchupScreen> {
                                 Text(
                                   _ended
                                       ? 'Programmet är slut · OK börjar om'
-                                      : '${widget.channelName} · sändes ${_hhmm(widget.start)}–${_hhmm(widget.end)}',
+                                      : widget.live
+                                          ? '${widget.channelName} · ${_hhmm(widget.start)}–${_hhmm(widget.end)} · ${DateTime.now().difference(widget.start.add(clamped)).inMinutes} min efter live'
+                                          : '${widget.channelName} · sändes ${_hhmm(widget.start)}–${_hhmm(widget.end)}',
                                   style: const TextStyle(color: _muted, fontSize: 14),
                                 ),
                               ],
@@ -378,8 +397,8 @@ class _GmCatchupScreenState extends State<GmCatchupScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
                                 color: const Color(0xFF39C6C0), borderRadius: BorderRadius.circular(6)),
-                            child: const Text('↻ CATCH-UP',
-                                style: TextStyle(
+                            child: Text(widget.live ? '↺ BÖRJA OM' : '↻ CATCH-UP',
+                                style: const TextStyle(
                                     color: Color(0xFF0A1420), fontSize: 12, fontWeight: FontWeight.w800)),
                           ),
                         ],
@@ -415,7 +434,9 @@ class _GmCatchupScreenState extends State<GmCatchupScreen> {
                       Text(
                         _target != null
                             ? 'Hoppar till ${_hhmm(wall)} …'
-                            : '◀ ▶ 1 min (håll in: 5 min)   ·   OK paus   ·   Sänt ${_hhmm(wall)}',
+                            : widget.live
+                                ? '◀ ▶ 1 min (håll in: 5 min)   ·   OK paus   ·   Bakåt: tillbaka till live'
+                                : '◀ ▶ 1 min (håll in: 5 min)   ·   OK paus   ·   Sänt ${_hhmm(wall)}',
                         style: const TextStyle(color: _muted, fontSize: 12),
                       ),
                     ],

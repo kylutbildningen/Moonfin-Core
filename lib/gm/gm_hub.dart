@@ -310,6 +310,24 @@ class GmHub {
     }
   }
 
+  /// "Börja om": catch-up-adress för ett program som pågår just nu, från dess
+  /// början. Null om kanalen inte har verifierat arkiv.
+  String? startOverUrl(String channelName, DateTime start, DateTime end) {
+    final key = norm(channelName);
+    final token = _tokenByName[key];
+    if (token == null || (_catchupByName[key] ?? 0) <= 0) return null;
+    final now = DateTime.now();
+    if (!start.isBefore(now.subtract(const Duration(minutes: 1))) || !end.isAfter(now)) return null;
+    final archive = _archive;
+    if (archive != null) {
+      final w = archive[token];
+      if (w == null || start.isBefore(w.$1.subtract(const Duration(minutes: 5)))) return null;
+    }
+    final from = start.subtract(const Duration(minutes: 1));
+    final minutes = end.difference(from).inMinutes + 4;
+    return '$baseUrl/catchup/$token.ts?start=${from.millisecondsSinceEpoch ~/ 1000}&dur=$minutes';
+  }
+
   /// /out/catchup.json: null om hubben inte har en (äldre hubb) eller inte svarar.
   Future<Map<String, (DateTime, DateTime)>?> _loadArchive() async {
     try {

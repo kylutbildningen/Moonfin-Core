@@ -274,7 +274,7 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
             ..hideCurrentSnackBar()
             ..showSnackBar(SnackBar(content: Text(m)));
         },
-        onCatchup: (url, program, channel) async {
+        onCatchup: (url, program, channel, live) async {
           // Släpp live-strömmen (och kontot hos leverantören) medan catch-up spelas,
           // och starta kanalen igen när man går tillbaka.
           await _manager.stop(userInitiated: false);
@@ -284,7 +284,8 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
               title: program.name,
               channelName: channel.name,
               start: program.start,
-              end: program.end);
+              end: program.end,
+              live: live);
           if (!mounted) return;
           await _playCurrentChannel();
           _gm?.showBanner(_currentIndex);
