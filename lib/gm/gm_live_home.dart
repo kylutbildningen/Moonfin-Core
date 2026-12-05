@@ -332,11 +332,9 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                   const Text('Populärt på TV just nu',
                       style: TextStyle(color: _muted, fontSize: 26, fontWeight: FontWeight.w500)),
                   const SizedBox(height: 12),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 48),
-                    child: _SnapRow(
+                  _SnapRow(
                       height: (w) => w * 9 / 16 + 74,
-                      perView: 4,
+                      perView: 4.5,
                       gap: 20,
                       itemCount: popular.length,
                       itemBuilder: (i, width, onFocused) {
@@ -356,17 +354,14 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                         );
                       },
                     ),
-                  ),
                 ],
                 const SizedBox(height: 22),
                 const Text('Kanaler',
                     style: TextStyle(color: _muted, fontSize: 26, fontWeight: FontWeight.w500)),
                 const SizedBox(height: 12),
-                Padding(
-                  padding: const EdgeInsets.only(right: 48),
-                  child: _SnapRow(
+                _SnapRow(
                     height: (w) => w * 9 / 16 + 74,
-                    perView: 4,
+                    perView: 4.5,
                     gap: 20,
                     itemCount: visible.length,
                     itemBuilder: (i, width, onFocused) {
@@ -390,7 +385,6 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                       );
                     },
                   ),
-                ),
                     ],
                   ),
                 ),
@@ -431,12 +425,36 @@ class _Hero extends StatelessWidget {
             style: const TextStyle(color: _accent, fontSize: 46, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
-          Text(
-            p == null ? channel.name : '${_hhmm(p.start)} – ${_hhmm(p.end)} · ${channel.name}'
-                '${p.episodeTitle != null ? ' · ${p.episodeTitle}' : ''}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: _muted, fontSize: 20),
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  p == null ? channel.name : '${channel.name}  ${_hhmm(p.start)}–${_hhmm(p.end)}'
+                      '${p.episodeTitle != null ? ' · ${p.episodeTitle}' : ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: _muted, fontSize: 20),
+                ),
+              ),
+              if (p != null) ...[
+                const SizedBox(width: 14),
+                SizedBox(
+                  width: 200,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(
+                      value: p.progressAt(now),
+                      minHeight: 5,
+                      backgroundColor: Colors.white24,
+                      color: _accent,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text('${p.minutesLeft(now)} min kvar',
+                    style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
+              ],
+            ],
           ),
           const SizedBox(height: 10),
           Wrap(
@@ -691,7 +709,7 @@ String _svGenre(String g) => _genreSv[g.trim().toLowerCase()] ?? g;
 /// hamnar på en kortkant, så inget kort syns avklippt i början eller slutet.
 class _SnapRow extends StatefulWidget {
   final double Function(double cardWidth) height;
-  final int perView;
+  final double perView;
   final double gap;
   final int itemCount;
   final Widget Function(int index, double width, VoidCallback onFocused) itemBuilder;
@@ -722,7 +740,8 @@ class _SnapRowState extends State<_SnapRow> {
   void _focus(int i, double step) {
     var first = _first;
     if (i < first) first = i;
-    if (i > first + widget.perView - 1) first = i - widget.perView + 1;
+    final full = widget.perView.floor();
+    if (i > first + full - 1) first = i - full + 1;
     _first = first;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_ctrl.hasClients) return;
@@ -735,14 +754,15 @@ class _SnapRowState extends State<_SnapRow> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final n = widget.perView;
-      final w = (box.maxWidth - 2 * _edge - (n - 1) * widget.gap) / n;
+      // Hela kort + ett halvt som sticker ut i högerkanten och visar att det finns fler.
+      final w = (box.maxWidth - _edge - n.floor() * widget.gap) / n;
       final step = w + widget.gap;
       return SizedBox(
         height: widget.height(w),
         child: ListView.separated(
           controller: _ctrl,
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: _edge),
+          padding: const EdgeInsets.only(left: _edge, right: 48),
           itemCount: widget.itemCount,
           separatorBuilder: (_, _) => SizedBox(width: widget.gap),
           itemBuilder: (_, i) => widget.itemBuilder(i, w, () => _focus(i, step)),
