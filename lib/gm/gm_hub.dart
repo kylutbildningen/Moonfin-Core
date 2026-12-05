@@ -323,6 +323,9 @@ class GmHub {
   }
   DateTime? _lineupAt;
 
+  /// Gruppen för en kanal (efter namn), om lineup.json är inläst.
+  String? groupOf(String channelName) => _groupByName?[norm(channelName)];
+
   /// Grupperna från hubbens lineup.json (Sverige, Sport, PPV ...), i hubbens ordning.
   List<String> get groupOrder => _groupOrder;
 

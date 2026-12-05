@@ -93,7 +93,12 @@ class GmPlayerController extends ChangeNotifier {
     required this.onTune,
     required this.onMessage,
     required this.onCatchup,
-  });
+  }) {
+    // Grupperna behövs för att känna igen radiokanaler
+    unawaited(GmHub.instance.groupsByName().then((_) => notifyListeners()));
+  }
+
+  bool isRadio(GuideChannel c) => GmHub.instance.groupOf(c.name) == 'Radio';
 
   final _client = GetIt.instance<MediaServerClient>();
   final Map<String, List<GmProg>> _programs = {};
@@ -361,12 +366,19 @@ class GmPlayerOverlay extends StatelessWidget {
     listenable: controller,
     builder: (context, _) {
       final now = DateTime.now();
-      return switch (controller.mode) {
+      final layer = switch (controller.mode) {
         GmOverlayMode.none => const SizedBox.shrink(),
         GmOverlayMode.banner => _Banner(c: controller, now: now),
         GmOverlayMode.strip => _StripLayer(c: controller, now: now, withEpg: false),
         GmOverlayMode.epg => _StripLayer(c: controller, now: now, withEpg: true),
       };
+      final ch = controller.channels.isEmpty
+          ? null
+          : controller.channels[controller.playingIndex.clamp(0, controller.channels.length - 1)];
+      if (ch == null || !controller.isRadio(ch)) return layer;
+      return Positioned.fill(
+        child: Stack(children: [_RadioCard(c: controller, ch: ch), layer]),
+      );
     },
   );
 }
@@ -861,4 +873,53 @@ class _Tag extends StatelessWidget {
     decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(5)),
     child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
   );
+}
+
+/// Radio: ingen bild i strömmen, så logga och namn visas mitt på skärmen.
+class _RadioCard extends StatelessWidget {
+  final GmPlayerController c;
+  final GuideChannel ch;
+  const _RadioCard({required this.c, required this.ch});
+
+  @override
+  Widget build(BuildContext context) {
+    final logo = c.logoUrl(ch);
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(colors: [Color(0xFF14324D), Color(0xFF06101A)], radius: 1.1),
+          ),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 220,
+                  height: 220,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(color: _chanCard, borderRadius: BorderRadius.circular(28)),
+                  child: logo != null
+                      ? BoundedNetworkImage(imageUrl: logo, fit: BoxFit.contain, maxWidth: 400)
+                      : const Icon(Icons.radio, color: Colors.white, size: 120),
+                ),
+                const SizedBox(height: 22),
+                Text(ch.name,
+                    style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.graphic_eq, color: _accent, size: 20),
+                    SizedBox(width: 8),
+                    Text('Radio', style: TextStyle(color: _muted, fontSize: 18)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
