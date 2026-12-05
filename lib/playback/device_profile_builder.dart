@@ -1269,6 +1269,8 @@ class DeviceProfileBuilder {
                 condition: 'LessThanEqual',
                 property: 'VideoLevel',
                 value: '$avcMainLevel',
+                // GM: okänd nivå (live-TV) ska inte tvinga omkodning.
+                isRequired: false,
               ),
             ],
             applyConditions: <Map<String, dynamic>>[
@@ -1316,6 +1318,8 @@ class DeviceProfileBuilder {
               condition: 'LessThanEqual',
               property: 'RefFrames',
               value: '12',
+              // GM: live-TV saknar ofta RefFrames; okänt värde ska inte tvinga omkodning.
+              isRequired: false,
             ),
           ],
           applyConditions: <Map<String, dynamic>>[
@@ -1337,6 +1341,7 @@ class DeviceProfileBuilder {
               condition: 'LessThanEqual',
               property: 'RefFrames',
               value: '4',
+              isRequired: false,
             ),
           ],
           applyConditions: <Map<String, dynamic>>[
