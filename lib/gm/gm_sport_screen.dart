@@ -92,9 +92,19 @@ class _GmSportScreenState extends State<GmSportScreen> {
       final id = await GmHub.instance.jellyfinChannelId(ref);
       if (!mounted) return;
       if (id == null) {
+        final hub = GmHub.instance;
+        final like = hub.similarNames(ref);
         messenger.showSnackBar(
-          SnackBar(content: Text('Hittar inte kanalen ${ref.name} i Live TV')),
+          SnackBar(
+            duration: const Duration(seconds: 8),
+            content: Text(
+              'Hittar inte "${ref.tune}" (${GmHub.norm(ref.tune)}) bland '
+              '${hub.lastChannelCount ?? 0} Live TV-kanaler.'
+              '${like.isEmpty ? '' : ' Liknande: ${like.join(', ')}'}',
+            ),
+          ),
         );
+        GmHub.instance.clearChannelCache();
         return;
       }
       context.push(Destinations.liveTvChannel(id));

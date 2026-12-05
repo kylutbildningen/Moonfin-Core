@@ -158,14 +158,25 @@ class GmHub {
     return _sports!;
   }
 
-  static String _norm(String s) =>
-      s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9åäöæøéü]+'), '');
+  /// Jämförbart kanalnamn: "SE: TV4 Hockey ᴴᴰ ◉" och "TV4 Hockey" blir båda "tv4hockey".
+  static String norm(String s) {
+    var t = s.toLowerCase();
+    // Upphöjda/små bokstäver (ᴴᴰ, ⁵⁰ᶠᵖˢ) och symboler bort
+    t = t.replaceAll(RegExp(r'[ʰ-˿ᴀ-ᶿ⁰-₟■-◿☀-➿]'), ' ');
+    t = t.replaceAll(RegExp(r'\([^)]*\)|\[[^\]]*\]'), ' ');
+    // Landsprefix: "SE:", "SE |", "SWE -"
+    t = t.replaceFirst(RegExp(r'^\s*(se|swe|sv|sverige|nordic)\s*[:|\-–]\s*'), '');
+    t = t.replaceAll(RegExp(r'\b(hd|fhd|uhd|sd|4k|hevc|h265|raw|50fps|fps|backup|se|swe)\b'), ' ');
+    return t.replaceAll(RegExp(r'[^a-z0-9åäöæøéü]+'), '');
+  }
 
-  /// Hubbens kanal -> Jellyfin/Polyfin-kanalens id, via kanalnamnet
-  /// (hubben skriver samma namn i m3u-listan som Polyfin läser).
+  int? lastChannelCount;
+
+  /// Hubbens kanal -> Jellyfin/Polyfin-kanalens id, via kanalnamnet.
+  /// Först exakt (efter [norm]), sedan det närmaste namnet som börjar likadant.
   Future<String?> jellyfinChannelId(GmChannelRef ref) async {
     var map = _channelIds;
-    if (map == null) {
+    if (map == null || map.isEmpty) {
       final client = GetIt.instance<MediaServerClient>();
       final response = await client.liveTvApi.getChannels(
         enableTotalRecordCount: false,
@@ -174,14 +185,39 @@ class GmHub {
       map = <String, String>{};
       for (final raw in (response['Items'] as List? ?? const [])) {
         final item = raw as Map;
-        final id = item['Id'] as String?;
-        final name = item['Name'] as String?;
+        final id = item['Id']?.toString();
+        final name = item['Name']?.toString();
         if (id == null || name == null) continue;
-        map.putIfAbsent(_norm(name), () => id);
+        map.putIfAbsent(norm(name), () => id);
       }
+      lastChannelCount = map.length;
       _channelIds = map;
     }
-    return map[_norm(ref.tune)] ?? map[_norm(ref.name)];
+    for (final n in {norm(ref.tune), norm(ref.name)}) {
+      if (n.isEmpty) continue;
+      final exact = map[n];
+      if (exact != null) return exact;
+    }
+    // Närmaste: kortaste namn som innehåller vårt (eller tvärtom), minst 4 tecken
+    final want = norm(ref.tune).isNotEmpty ? norm(ref.tune) : norm(ref.name);
+    if (want.length < 4) return null;
+    String? best;
+    var bestLen = 1 << 30;
+    map.forEach((k, id) {
+      if ((k.contains(want) || want.contains(k)) && k.length >= 4 && k.length < bestLen) {
+        best = id;
+        bestLen = k.length;
+      }
+    });
+    return best;
+  }
+
+  /// För felsökning: några namn från Polyfin som liknar det vi letar efter.
+  List<String> similarNames(GmChannelRef ref) {
+    final map = _channelIds ?? const <String, String>{};
+    final want = norm(ref.tune);
+    final head = want.length >= 3 ? want.substring(0, 3) : want;
+    return map.keys.where((k) => k.startsWith(head)).take(4).toList();
   }
 
   void clearChannelCache() => _channelIds = null;
