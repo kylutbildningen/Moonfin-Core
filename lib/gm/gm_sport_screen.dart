@@ -29,9 +29,19 @@ class GmSportScreen extends StatefulWidget {
   State<GmSportScreen> createState() => _GmSportScreenState();
 }
 
-/// Alla kanaler för eventet är testade och fungerar inte.
-bool _broken(GmSportEvent e) =>
-    e.channels.isNotEmpty && e.channels.every((c) => c.healthy == false);
+/// Eventet har pågått en stund och alla dess kanaler är testade efter start och
+/// fungerar inte. PPV-kanaler visar ofta en svart platshållare tills eventet
+/// börjar, så kommande event och tester från före start räknas inte.
+bool _broken(GmSportEvent e) {
+  final now = DateTime.now();
+  if (e.channels.isEmpty || e.stateNow != GmEventState.live) return false;
+  if (now.difference(e.start) < const Duration(minutes: 5)) return false;
+  final after = e.start.add(const Duration(minutes: 2));
+  return e.channels.every((c) {
+    final h = GmHub.instance.health[c.token];
+    return h != null && !h.ok && h.checked.isAfter(after);
+  });
+}
 
 /// Fungerande först, otestade sedan, trasiga sist.
 List<GmChannelRef> _ordered(GmSportEvent e) {

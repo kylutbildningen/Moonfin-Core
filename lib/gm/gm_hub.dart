@@ -52,8 +52,15 @@ class GmChannelRef {
     token: j['token'] as String? ?? '',
   );
 
-  /// true = fungerar, false = fungerar inte, null = inte testad.
-  bool? get healthy => GmHub.instance.health[token]?.ok;
+  /// true = fungerar, false = fungerar inte, null = inte testad (eller bara
+  /// testad innan sändningen började, då PPV ofta visar en platshållare).
+  bool? get healthy {
+    final h = GmHub.instance.health[token];
+    if (h == null) return null;
+    final s = start;
+    if (!h.ok && s != null && h.checked.isBefore(s.add(const Duration(minutes: 2)))) return null;
+    return h.ok;
+  }
 }
 
 class GmHealth {
