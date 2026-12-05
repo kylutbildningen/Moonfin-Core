@@ -327,38 +327,11 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Padding(
-                  padding: const EdgeInsets.only(right: 48),
-                  child: _SnapRow(
-                    height: (_) => 150,
-                    perView: 5,
-                    gap: 16,
-                    itemCount: visible.length,
-                    itemBuilder: (i, width, onFocused) {
-                      final c = visible[i];
-                      return _ChannelCard(
-                        width: width,
-                        channel: c,
-                        logoUrl: _channelLogo(c),
-                        now: _nowOn(c.id, now),
-                        next: _nextOn(c.id, now),
-                        time: now,
-                        autofocus: i == 0,
-                        onFocus: () {
-                          onFocused();
-                          if (_focusedChannelId != c.id) setState(() => _focusedChannelId = c.id);
-                          if (i > 50 && !_programs.containsKey(c.id)) _loadPrograms();
-                        },
-                        onPressed: () => _play(c),
-                      );
-                    },
-                  ),
-                ),
                 if (popular.isNotEmpty) ...[
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 18),
                   const Text('Populärt på TV just nu',
-                      style: TextStyle(color: _muted, fontSize: 28, fontWeight: FontWeight.w500)),
-                  const SizedBox(height: 14),
+                      style: TextStyle(color: _muted, fontSize: 26, fontWeight: FontWeight.w500)),
+                  const SizedBox(height: 12),
                   Padding(
                     padding: const EdgeInsets.only(right: 48),
                     child: _SnapRow(
@@ -368,12 +341,13 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                       itemCount: popular.length,
                       itemBuilder: (i, width, onFocused) {
                         final (c, p) = popular[i];
-                        return _PopularCard(
+                        return _ProgramCard(
                           width: width,
                           channel: c,
                           program: p,
-                          imageUrl: _programImage(p, maxWidth: 640)!,
+                          imageUrl: _programImage(p, maxWidth: 640),
                           now: now,
+                          autofocus: i == 0,
                           onFocus: () {
                             onFocused();
                             if (_focusedChannelId != c.id) setState(() => _focusedChannelId = c.id);
@@ -384,6 +358,39 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                     ),
                   ),
                 ],
+                const SizedBox(height: 22),
+                const Text('Kanaler',
+                    style: TextStyle(color: _muted, fontSize: 26, fontWeight: FontWeight.w500)),
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.only(right: 48),
+                  child: _SnapRow(
+                    height: (w) => w * 9 / 16 + 74,
+                    perView: 4,
+                    gap: 20,
+                    itemCount: visible.length,
+                    itemBuilder: (i, width, onFocused) {
+                      final c = visible[i];
+                      final p = _nowOn(c.id, now);
+                      return _ProgramCard(
+                        width: width,
+                        channel: c,
+                        program: p,
+                        imageUrl: _programImage(p, maxWidth: 640),
+                        logoUrl: _channelLogo(c),
+                        showChannelBadge: true,
+                        now: now,
+                        autofocus: popular.isEmpty && i == 0,
+                        onFocus: () {
+                          onFocused();
+                          if (_focusedChannelId != c.id) setState(() => _focusedChannelId = c.id);
+                          if (i > 50 && !_programs.containsKey(c.id)) _loadPrograms();
+                        },
+                        onPressed: () => _play(c),
+                      );
+                    },
+                  ),
+                ),
                     ],
                   ),
                 ),
@@ -532,115 +539,19 @@ class _Pill extends StatelessWidget {
   );
 }
 
-class _ChannelCard extends StatelessWidget {
+class _ProgramCard extends StatelessWidget {
   final _Channel channel;
+  final _Program? program;
   final double width;
+  final String? imageUrl;
   final String? logoUrl;
-  final _Program? now;
-  final _Program? next;
-  final DateTime time;
+  final bool showChannelBadge;
   final bool autofocus;
-  final VoidCallback onFocus;
-  final VoidCallback onPressed;
-
-  const _ChannelCard({
-    required this.channel,
-    required this.width,
-    required this.logoUrl,
-    required this.now,
-    required this.next,
-    required this.time,
-    required this.autofocus,
-    required this.onFocus,
-    required this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final n = now;
-    final x = next;
-    return _Focusable(
-      autofocus: autofocus,
-      onFocus: onFocus,
-      onPressed: onPressed,
-      builder: (focused) => AnimatedScale(
-        scale: focused ? 1.04 : 1,
-        duration: const Duration(milliseconds: 120),
-        child: Container(
-          width: width,
-          margin: const EdgeInsets.symmetric(vertical: 8),
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-          decoration: BoxDecoration(
-            color: _card,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: focused ? Colors.white : Colors.transparent, width: 4),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 38,
-                      child: logoUrl != null
-                          ? BoundedNetworkImage(imageUrl: logoUrl!, fit: BoxFit.contain, maxWidth: 320)
-                          : Center(
-                              child: Text(channel.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
-                            ),
-                    ),
-                  ),
-                  Text(channel.number,
-                      style: const TextStyle(color: Color(0xFFCFE0EC), fontSize: 15, fontWeight: FontWeight.w600)),
-                ],
-              ),
-              const Spacer(),
-              Text(
-                n == null ? channel.name : '${_hhmm(n.start)} ${n.name}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: LinearProgressIndicator(
-                  value: n?.progressAt(time) ?? 0,
-                  minHeight: 4,
-                  backgroundColor: Colors.white24,
-                  color: _accent,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                x == null ? '' : '${_hhmm(x.start)} ${x.name}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFFCFE0EC), fontSize: 13),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PopularCard extends StatelessWidget {
-  final _Channel channel;
-  final _Program program;
-  final double width;
-  final String imageUrl;
   final DateTime now;
   final VoidCallback onFocus;
   final VoidCallback onPressed;
 
-  const _PopularCard({
+  const _ProgramCard({
     required this.channel,
     required this.program,
     required this.width,
@@ -648,68 +559,117 @@ class _PopularCard extends StatelessWidget {
     required this.now,
     required this.onFocus,
     required this.onPressed,
+    this.logoUrl,
+    this.showChannelBadge = false,
+    this.autofocus = false,
   });
 
+  Widget _logo({double height = 34}) => logoUrl != null
+      ? SizedBox(
+          height: height,
+          child: BoundedNetworkImage(imageUrl: logoUrl!, fit: BoxFit.contain, maxWidth: 240),
+        )
+      : Text(channel.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800));
+
   @override
-  Widget build(BuildContext context) => _Focusable(
-    onFocus: onFocus,
-    onPressed: onPressed,
-    builder: (focused) => SizedBox(
-      width: width,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            height: width * 9 / 16,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: focused ? Colors.white : Colors.transparent, width: 4),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(9),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  BoundedNetworkImage(imageUrl: imageUrl, fit: BoxFit.cover, maxWidth: 640),
-                  const Positioned(top: 10, left: 10, child: _Tag(text: '● LIVE', color: _live)),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: LinearProgressIndicator(
-                      value: program.progressAt(now),
-                      minHeight: 5,
-                      backgroundColor: Colors.white24,
-                      color: _accent,
-                    ),
-                  ),
-                ],
+  Widget build(BuildContext context) {
+    final p = program;
+    return _Focusable(
+      autofocus: autofocus,
+      onFocus: onFocus,
+      onPressed: onPressed,
+      builder: (focused) => SizedBox(
+        width: width,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              height: width * 9 / 16,
+              decoration: BoxDecoration(
+                color: _card,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: focused ? Colors.white : Colors.transparent, width: 4),
               ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(_stripLive(program.name),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: _accent, fontSize: 21, fontWeight: FontWeight.w600)),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${_hhmm(program.start)}–${_hhmm(program.end)} · ${program.minutesLeft(now)} min kvar',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: _muted, fontSize: 16),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(9),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (imageUrl != null)
+                      BoundedNetworkImage(imageUrl: imageUrl!, fit: BoxFit.cover, maxWidth: 640)
+                    else
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: _logo(height: width * 9 / 16 * 0.4),
+                        ),
+                      ),
+                    if (p != null)
+                      const Positioned(top: 10, left: 10, child: _Tag(text: '● LIVE', color: _live)),
+                    if (showChannelBadge && imageUrl != null)
+                      Positioned(
+                        right: 8,
+                        bottom: 12,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xCC06101A),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: _logo(height: 26),
+                        ),
+                      ),
+                    if (showChannelBadge)
+                      Positioned(
+                        top: 10,
+                        right: 10,
+                        child: _Tag(text: channel.number, color: const Color(0xCC06101A)),
+                      ),
+                    if (p != null)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: LinearProgressIndicator(
+                          value: p.progressAt(now),
+                          minHeight: 5,
+                          backgroundColor: Colors.white24,
+                          color: _accent,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              Text(channel.name,
-                  style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
-            ],
-          ),
-        ],
+            ),
+            const SizedBox(height: 8),
+            Text(p == null ? channel.name : _stripLive(p.name),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: _accent, fontSize: 21, fontWeight: FontWeight.w600)),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    p == null
+                        ? 'Ingen tablå'
+                        : '${_hhmm(p.start)}–${_hhmm(p.end)} · ${p.minutesLeft(now)} min kvar',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: _muted, fontSize: 16),
+                  ),
+                ),
+                Text(channel.name,
+                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 String _stripLive(String t) => t.replaceFirst(RegExp(r'^\s*live\s*:\s*', caseSensitive: false), '');
