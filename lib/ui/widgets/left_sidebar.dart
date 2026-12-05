@@ -885,6 +885,14 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
         ),
       if (_showLiveTvButton && GmHub.enabled)
         NavEntry(
+          id: 'gm-home',
+          label: 'Kanaler',
+          icon: Icons.live_tv_rounded,
+          current: _isActive(Destinations.liveTvHome),
+          onSelect: () => goTop(Destinations.liveTvHome),
+        ),
+      if (_showLiveTvButton && GmHub.enabled)
+        NavEntry(
           id: 'gm-sport',
           label: 'Sport',
           icon: Icons.sports_soccer_rounded,
@@ -1626,6 +1634,23 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
                       }
                       _markNavigationAwayFromSidebar();
                       context.navigateTopLevel(Destinations.liveTvGuide);
+                    },
+                  ),
+                if (showLiveTv && GmHub.enabled)
+                  _SidebarItem(
+                    key: const ValueKey('sidebar-gm-home'),
+                    icon: Icons.live_tv_rounded,
+                    label: 'Kanaler',
+                    baseColor: nextMainSidebarColor(),
+                    showLabel: _showLabels,
+                    onPressed: () {
+                      _onNavigate();
+                      if (_isActive(Destinations.liveTvHome)) {
+                        _exitSidebarToContent();
+                        return;
+                      }
+                      _markNavigationAwayFromSidebar();
+                      context.navigateTopLevel(Destinations.liveTvHome);
                     },
                   ),
                 if (showLiveTv && GmHub.enabled)

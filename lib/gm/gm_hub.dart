@@ -221,4 +221,43 @@ class GmHub {
   }
 
   void clearChannelCache() => _channelIds = null;
+
+  Map<String, String>? _groupByName;
+  List<String> _groupOrder = const [];
+  DateTime? _lineupAt;
+
+  /// Grupperna från hubbens lineup.json (Sverige, Sport, PPV ...), i hubbens ordning.
+  List<String> get groupOrder => _groupOrder;
+
+  /// Kanalnamn (som Polyfin visar det) -> grupp. Tom karta om hubben inte svarar.
+  Future<Map<String, String>> groupsByName({bool force = false}) async {
+    final cached = _groupByName;
+    if (!force && cached != null &&
+        DateTime.now().difference(_lineupAt!) < const Duration(minutes: 10)) {
+      return cached;
+    }
+    try {
+      final res = await http
+          .get(Uri.parse('$baseUrl/out/lineup.json'))
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) return cached ?? const {};
+      final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      final map = <String, String>{};
+      for (final c in (data['channels'] as List? ?? const [])) {
+        final m = c as Map;
+        final name = m['name']?.toString() ?? '';
+        final group = m['group']?.toString() ?? '';
+        if (name.isNotEmpty && group.isNotEmpty) map.putIfAbsent(norm(name), () => group);
+      }
+      _groupOrder = [
+        for (final g in (data['groups'] as List? ?? const []))
+          (g as Map)['name']?.toString() ?? '',
+      ].where((g) => g.isNotEmpty).toList();
+      _groupByName = map;
+      _lineupAt = DateTime.now();
+      return map;
+    } catch (_) {
+      return cached ?? const {};
+    }
+  }
 }
