@@ -15,6 +15,7 @@ import 'package:server_core/server_core.dart';
 
 import '../ui/navigation/destinations.dart';
 import '../ui/widgets/bounded_network_image.dart';
+import 'gm_catchup_screen.dart';
 import 'gm_hub.dart';
 
 const _bg = Color(0xFF06101A);
@@ -373,8 +374,16 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
       context.push(Destinations.liveTvChannel(c.id));
       return;
     }
+    if (p.isPastAt(now)) {
+      final url = GmHub.instance.catchupUrl(c.name, p.start, p.end);
+      if (url != null) {
+        GmCatchupScreen.open(context,
+            url: url, title: p.name, channelName: c.name, start: p.start, end: p.end);
+        return;
+      }
+    }
     final msg = p.isPastAt(now)
-        ? (c.catchupDays > 0 ? 'Catch-up kommer i nästa version.' : 'Kanalen har ingen catch-up.')
+        ? (c.catchupDays > 0 ? 'Programmet är för gammalt för catch-up.' : 'Kanalen har ingen catch-up.')
         : 'Programmet börjar ${_hhmm(p.start)}.';
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()

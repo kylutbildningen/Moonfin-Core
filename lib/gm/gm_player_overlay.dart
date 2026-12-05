@@ -17,6 +17,7 @@ import 'package:server_core/server_core.dart';
 
 import '../data/viewmodels/live_tv_guide_view_model.dart';
 import '../ui/widgets/bounded_network_image.dart';
+import 'gm_hub.dart';
 
 const _chanCard = Color(0xB31C6AA8);
 const _accent = Color(0xFF4FD1C5);
@@ -83,7 +84,15 @@ class GmPlayerController extends ChangeNotifier {
   final Future<void> Function(int index) onTune;
   final void Function(String message) onMessage;
 
-  GmPlayerController({required this.channels, required this.onTune, required this.onMessage});
+  /// Spela ett sänt program (url från hubbens /catchup/).
+  final Future<void> Function(String url, GmProg program, GuideChannel channel) onCatchup;
+
+  GmPlayerController({
+    required this.channels,
+    required this.onTune,
+    required this.onMessage,
+    required this.onCatchup,
+  });
 
   final _client = GetIt.instance<MediaServerClient>();
   final Map<String, List<GmProg>> _programs = {};
@@ -302,7 +311,16 @@ class GmPlayerController extends ChangeNotifier {
               notifyListeners();
               if (target != currentIndex) unawaited(onTune(target));
             } else if (p.isPastAt(now)) {
-              onMessage('Catch-up kommer i en senare version.');
+              final url = GmHub.instance.catchupUrl(c.name, p.start, p.end);
+              if (url == null) {
+                onMessage((GmHub.instance.catchupDays[GmHub.norm(c.name)] ?? 0) > 0
+                    ? 'Programmet är för gammalt för catch-up.'
+                    : 'Kanalen har ingen catch-up.');
+              } else {
+                mode = GmOverlayMode.none;
+                notifyListeners();
+                unawaited(onCatchup(url, p, c));
+              }
             } else {
               onMessage('${p.name} börjar ${_hhmm(p.start)}.');
             }

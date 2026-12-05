@@ -48,6 +48,7 @@ import '../../widgets/player_volume_control.dart';
 import '../../widgets/track_selector_dialog.dart';
 import '../../widgets/live_tv/channel_carousel_overlay.dart';
 import '../../../gm/gm_hub.dart';
+import '../../../gm/gm_catchup_screen.dart';
 import '../../../gm/gm_player_overlay.dart';
 import '../../widgets/live_tv/incomplete_recording.dart';
 import '../../widgets/live_tv/live_tv_recording_dialog.dart';
@@ -272,6 +273,21 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(SnackBar(content: Text(m)));
+        },
+        onCatchup: (url, program, channel) async {
+          // Släpp live-strömmen (och kontot hos leverantören) medan catch-up spelas,
+          // och starta kanalen igen när man går tillbaka.
+          await _manager.stop(userInitiated: false);
+          if (!mounted) return;
+          await GmCatchupScreen.open(context,
+              url: url,
+              title: program.name,
+              channelName: channel.name,
+              start: program.start,
+              end: program.end);
+          if (!mounted) return;
+          await _playCurrentChannel();
+          _gm?.showBanner(_currentIndex);
         },
       );
       _gm!.addListener(() {

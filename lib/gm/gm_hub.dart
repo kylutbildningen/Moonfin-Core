@@ -224,10 +224,28 @@ class GmHub {
 
   Map<String, String>? _groupByName;
   Map<String, int> _catchupByName = const {};
+  Map<String, String> _tokenByName = const {};
   List<String> _groupOrder = const [];
 
   /// Kanalnamn (norm) -> antal dagar catch-up enligt hubben. Fylls av groupsByName().
   Map<String, int> get catchupDays => _catchupByName;
+
+  /// Catch-up-adress i hubben för ett sänt program, eller null om kanalen
+  /// saknar catch-up / inte finns i lineup.json. Hämtar en minut före start och
+  /// några minuter efter slut, eftersom tablå och sändning sällan stämmer exakt.
+  String? catchupUrl(String channelName, DateTime start, DateTime end) {
+    final key = norm(channelName);
+    final token = _tokenByName[key];
+    final days = _catchupByName[key] ?? 0;
+    if (token == null || days <= 0) return null;
+    final now = DateTime.now();
+    if (now.difference(start).inDays >= days || !end.isBefore(now.add(const Duration(minutes: 1)))) {
+      return null;
+    }
+    final from = start.subtract(const Duration(minutes: 1));
+    final minutes = end.difference(from).inMinutes + 4;
+    return '$baseUrl/catchup/$token.ts?start=${from.millisecondsSinceEpoch ~/ 1000}&dur=$minutes';
+  }
   DateTime? _lineupAt;
 
   /// Grupperna från hubbens lineup.json (Sverige, Sport, PPV ...), i hubbens ordning.
@@ -248,6 +266,7 @@ class GmHub {
       final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
       final map = <String, String>{};
       final catchup = <String, int>{};
+      final tokens = <String, String>{};
       for (final c in (data['channels'] as List? ?? const [])) {
         final m = c as Map;
         final name = m['name']?.toString() ?? '';
@@ -255,8 +274,12 @@ class GmHub {
         if (name.isNotEmpty && group.isNotEmpty) map.putIfAbsent(norm(name), () => group);
         final days = (m['catchup_days'] as num?)?.toInt() ?? 0;
         if (name.isNotEmpty && days > 0) catchup.putIfAbsent(norm(name), () => days);
+        final play = m['play']?.toString() ?? '';
+        final tok = RegExp(r'/play/([^/?#]+?)(?:\.\w+)?$').firstMatch(play)?.group(1);
+        if (name.isNotEmpty && tok != null) tokens.putIfAbsent(norm(name), () => tok);
       }
       _catchupByName = catchup;
+      _tokenByName = tokens;
       _groupOrder = [
         for (final g in (data['groups'] as List? ?? const []))
           (g as Map)['name']?.toString() ?? '',
