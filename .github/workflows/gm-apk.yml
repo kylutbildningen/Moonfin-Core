@@ -53,26 +53,41 @@ jobs:
           KS: ${{ secrets.GM_KEYSTORE_BASE64 }}
           PW: ${{ secrets.GM_STORE_PASSWORD }}
           ALIAS: ${{ secrets.GM_KEY_ALIAS }}
+          KPW: ${{ secrets.GM_KEY_PASSWORD }}
         run: |
           if [ -z "$KS" ]; then
             echo "Inga GM-signeringshemligheter: bygget blir debug-signerat."
             exit 0
           fi
           # Tål radbrytningar/mellanslag från kopiering
-          printf '%s' "$KS" | tr -d ' \r\n\t' | base64 --decode > android/app/release.keystore
-          PW=$(printf '%s' "$PW" | tr -d '\r\n')
-          ALIAS=$(printf '%s' "$ALIAS" | tr -d ' \r\n')
-          if ! keytool -list -keystore android/app/release.keystore -storetype PKCS12 -storepass "$PW" -alias "${ALIAS:-gm}" >/dev/null 2>&1; then
-            echo "::error::Signeringsnyckeln gick inte att öppna: kontrollera GM_KEYSTORE_BASE64, GM_STORE_PASSWORD och GM_KEY_ALIAS"
+          if ! printf '%s' "$KS" | tr -d ' \r\n\t' | base64 --decode > android/app/release.keystore 2>/dev/null; then
+            echo "::error::GM_KEYSTORE_BASE64 är inte giltig base64"
             exit 1
           fi
-          echo "Signeringsnyckeln OK"
+          echo "Nyckelfil: $(stat -c %s android/app/release.keystore) byte"
+          PW=$(printf '%s' "$PW" | tr -d '\r\n')
+          KPW=$(printf '%s' "${KPW:-$PW}" | tr -d '\r\n')
+          ALIAS=$(printf '%s' "$ALIAS" | tr -d ' \r\n')
+          # Typen (PKCS12 eller JKS) känns igen automatiskt
+          if ! keytool -list -keystore android/app/release.keystore -storepass "$PW" > /tmp/ks.txt 2>&1; then
+            echo "::error::Nyckelfilen gick inte att öppna med GM_STORE_PASSWORD: $(grep -m1 -i 'error\|exception' /tmp/ks.txt)"
+            exit 1
+          fi
+          TYPE=$(grep -m1 -i 'Keystore type' /tmp/ks.txt | awk -F': ' '{print $2}' | tr -d ' ')
+          ALIASES=$(grep -i 'PrivateKeyEntry' /tmp/ks.txt | cut -d, -f1 | tr '\n' ' ')
+          echo "Typ: ${TYPE:-okänd}, alias i filen: $ALIASES"
+          if [ -z "$ALIAS" ]; then ALIAS=$(printf '%s' "$ALIASES" | awk '{print $1}'); fi
+          if ! grep -qi "^$ALIAS," /tmp/ks.txt; then
+            echo "::error::Aliaset '$ALIAS' finns inte i nyckelfilen (finns: $ALIASES)"
+            exit 1
+          fi
+          echo "Signeringsnyckeln OK (alias $ALIAS)"
           cat > android/keystore.properties <<EOF
           storeFile=../release.keystore
-          storeType=PKCS12
+          storeType=${TYPE:-PKCS12}
           storePassword=$PW
-          keyAlias=${ALIAS:-gm}
-          keyPassword=$PW
+          keyAlias=$ALIAS
+          keyPassword=$KPW
           EOF
 
       - name: Begränsa Gradle-minne
