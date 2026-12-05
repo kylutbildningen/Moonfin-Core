@@ -327,16 +327,17 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                SizedBox(
-                  height: 190,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.only(right: 48),
+                Padding(
+                  padding: const EdgeInsets.only(right: 48),
+                  child: _SnapRow(
+                    height: (_) => 150,
+                    perView: 5,
+                    gap: 16,
                     itemCount: visible.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 18),
-                    itemBuilder: (_, i) {
+                    itemBuilder: (i, width, onFocused) {
                       final c = visible[i];
                       return _ChannelCard(
+                        width: width,
                         channel: c,
                         logoUrl: _channelLogo(c),
                         now: _nowOn(c.id, now),
@@ -344,6 +345,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                         time: now,
                         autofocus: i == 0,
                         onFocus: () {
+                          onFocused();
                           if (_focusedChannelId != c.id) setState(() => _focusedChannelId = c.id);
                           if (i > 50 && !_programs.containsKey(c.id)) _loadPrograms();
                         },
@@ -357,21 +359,23 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                   const Text('Populärt på TV just nu',
                       style: TextStyle(color: _muted, fontSize: 28, fontWeight: FontWeight.w500)),
                   const SizedBox(height: 14),
-                  SizedBox(
-                    height: 260,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.only(right: 48),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 48),
+                    child: _SnapRow(
+                      height: (w) => w * 9 / 16 + 74,
+                      perView: 4,
+                      gap: 20,
                       itemCount: popular.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 24),
-                      itemBuilder: (_, i) {
+                      itemBuilder: (i, width, onFocused) {
                         final (c, p) = popular[i];
                         return _PopularCard(
+                          width: width,
                           channel: c,
                           program: p,
                           imageUrl: _programImage(p, maxWidth: 640)!,
                           now: now,
                           onFocus: () {
+                            onFocused();
                             if (_focusedChannelId != c.id) setState(() => _focusedChannelId = c.id);
                           },
                           onPressed: () => _play(c),
@@ -530,6 +534,7 @@ class _Pill extends StatelessWidget {
 
 class _ChannelCard extends StatelessWidget {
   final _Channel channel;
+  final double width;
   final String? logoUrl;
   final _Program? now;
   final _Program? next;
@@ -540,6 +545,7 @@ class _ChannelCard extends StatelessWidget {
 
   const _ChannelCard({
     required this.channel,
+    required this.width,
     required this.logoUrl,
     required this.now,
     required this.next,
@@ -558,12 +564,12 @@ class _ChannelCard extends StatelessWidget {
       onFocus: onFocus,
       onPressed: onPressed,
       builder: (focused) => AnimatedScale(
-        scale: focused ? 1.07 : 1,
+        scale: focused ? 1.04 : 1,
         duration: const Duration(milliseconds: 120),
         child: Container(
-          width: 250,
+          width: width,
           margin: const EdgeInsets.symmetric(vertical: 8),
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
           decoration: BoxDecoration(
             color: _card,
             borderRadius: BorderRadius.circular(14),
@@ -577,7 +583,7 @@ class _ChannelCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: SizedBox(
-                      height: 52,
+                      height: 38,
                       child: logoUrl != null
                           ? BoundedNetworkImage(imageUrl: logoUrl!, fit: BoxFit.contain, maxWidth: 320)
                           : Center(
@@ -598,14 +604,14 @@ class _ChannelCard extends StatelessWidget {
                 n == null ? channel.name : '${_hhmm(n.start)} ${n.name}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600),
+                style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 6),
               ClipRRect(
                 borderRadius: BorderRadius.circular(3),
                 child: LinearProgressIndicator(
                   value: n?.progressAt(time) ?? 0,
-                  minHeight: 5,
+                  minHeight: 4,
                   backgroundColor: Colors.white24,
                   color: _accent,
                 ),
@@ -615,7 +621,7 @@ class _ChannelCard extends StatelessWidget {
                 x == null ? '' : '${_hhmm(x.start)} ${x.name}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFFCFE0EC), fontSize: 15),
+                style: const TextStyle(color: Color(0xFFCFE0EC), fontSize: 13),
               ),
             ],
           ),
@@ -628,6 +634,7 @@ class _ChannelCard extends StatelessWidget {
 class _PopularCard extends StatelessWidget {
   final _Channel channel;
   final _Program program;
+  final double width;
   final String imageUrl;
   final DateTime now;
   final VoidCallback onFocus;
@@ -636,6 +643,7 @@ class _PopularCard extends StatelessWidget {
   const _PopularCard({
     required this.channel,
     required this.program,
+    required this.width,
     required this.imageUrl,
     required this.now,
     required this.onFocus,
@@ -647,12 +655,12 @@ class _PopularCard extends StatelessWidget {
     onFocus: onFocus,
     onPressed: onPressed,
     builder: (focused) => SizedBox(
-      width: 320,
+      width: width,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            height: 180,
+            height: width * 9 / 16,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: focused ? Colors.white : Colors.transparent, width: 4),
@@ -718,3 +726,68 @@ const _genreSv = {
   'cooking': 'Mat', 'nature': 'Natur', 'history': 'Historia', 'animation': 'Animerat',
 };
 String _svGenre(String g) => _genreSv[g.trim().toLowerCase()] ?? g;
+
+/// Horisontell rad där exakt [perView] kort får plats och scrollen alltid
+/// hamnar på en kortkant, så inget kort syns avklippt i början eller slutet.
+class _SnapRow extends StatefulWidget {
+  final double Function(double cardWidth) height;
+  final int perView;
+  final double gap;
+  final int itemCount;
+  final Widget Function(int index, double width, VoidCallback onFocused) itemBuilder;
+
+  const _SnapRow({
+    required this.height,
+    required this.perView,
+    required this.gap,
+    required this.itemCount,
+    required this.itemBuilder,
+  });
+
+  @override
+  State<_SnapRow> createState() => _SnapRowState();
+}
+
+class _SnapRowState extends State<_SnapRow> {
+  static const _edge = 8.0; // plats för fokus-förstoringen
+  final _ctrl = ScrollController();
+  int _first = 0;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _focus(int i, double step) {
+    var first = _first;
+    if (i < first) first = i;
+    if (i > first + widget.perView - 1) first = i - widget.perView + 1;
+    _first = first;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_ctrl.hasClients) return;
+      final target = (first * step).clamp(0.0, _ctrl.position.maxScrollExtent);
+      _ctrl.animateTo(target, duration: const Duration(milliseconds: 180), curve: Curves.easeOut);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final n = widget.perView;
+      final w = (box.maxWidth - 2 * _edge - (n - 1) * widget.gap) / n;
+      final step = w + widget.gap;
+      return SizedBox(
+        height: widget.height(w),
+        child: ListView.separated(
+          controller: _ctrl,
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: _edge),
+          itemCount: widget.itemCount,
+          separatorBuilder: (_, _) => SizedBox(width: widget.gap),
+          itemBuilder: (_, i) => widget.itemBuilder(i, w, () => _focus(i, step)),
+        ),
+      );
+    },
+  );
+}
