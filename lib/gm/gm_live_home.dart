@@ -403,7 +403,7 @@ class _Hero extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = program;
     final tags = <String>[
-      if (p != null) ...p.genres.take(2),
+      if (p != null) ...p.genres.map(_svGenre).toSet().take(2),
       if (p?.season != null) 'Säsong ${p!.season}',
       if (p?.episode != null) 'Avsnitt ${p!.episode}',
     ];
@@ -705,3 +705,16 @@ class _PopularCard extends StatelessWidget {
 }
 
 String _stripLive(String t) => t.replaceFirst(RegExp(r'^\s*live\s*:\s*', caseSensitive: false), '');
+
+const _genreSv = {
+  'sports': 'Sport', 'sport': 'Sport', 'soccer': 'Fotboll', 'football': 'Fotboll',
+  'ice hockey': 'Ishockey', 'hockey': 'Ishockey', 'news': 'Nyheter', 'movie': 'Film',
+  'movies': 'Film', 'film': 'Film', 'series': 'Serie', 'documentary': 'Dokumentär',
+  'entertainment': 'Underhållning', 'kids': 'Barn', 'children': 'Barn', 'music': 'Musik',
+  'comedy': 'Komedi', 'drama': 'Drama', 'reality': 'Reality', 'talk': 'Talkshow',
+  'handball': 'Handboll', 'tennis': 'Tennis', 'golf': 'Golf', 'equestrian': 'Trav',
+  'motor sports': 'Motorsport', 'motorsport': 'Motorsport', 'basketball': 'Basket',
+  'action': 'Action', 'thriller': 'Thriller', 'crime': 'Krim', 'lifestyle': 'Livsstil',
+  'cooking': 'Mat', 'nature': 'Natur', 'history': 'Historia', 'animation': 'Animerat',
+};
+String _svGenre(String g) => _genreSv[g.trim().toLowerCase()] ?? g;
