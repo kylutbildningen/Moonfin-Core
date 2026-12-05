@@ -29,6 +29,7 @@ import '../../util/live_tv_library.dart';
 import '../../util/overlay_color_palette.dart';
 import '../../util/platform_detection.dart';
 import '../../util/user_image_url.dart';
+import '../../gm/gm_hub.dart';
 import '../navigation/destinations.dart';
 import '../navigation/home_refresh_bus.dart';
 import '../navigation/route_lifecycle_observer.dart';
@@ -1591,7 +1592,8 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
                   order: (order++).toDouble(),
                   child: _navButton(
                     key: const ValueKey('toolbar_livetv'),
-                    selected: _isActive(Destinations.liveTvGuide),
+                    selected: _isActive(Destinations.liveTvGuide) ||
+                        _isActive(Destinations.liveTvHome),
                     atlasKey: 'livetv',
                     atlasSpec: atlas ? atlasLiveTvSpec(l10n) : null,
                     forceExpanded: alwaysExpanded,
@@ -1599,8 +1601,13 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
                     label: l10n.liveTv,
                     baseColor: nextNavColor(),
                     onPressed: () {
-                      if (_isActive(Destinations.liveTvGuide)) return;
-                      context.navigateTopLevel(Destinations.liveTvGuide);
+                      if (_isActive(Destinations.liveTvGuide) ||
+                          _isActive(Destinations.liveTvHome)) {
+                        return;
+                      }
+                      context.navigateTopLevel(
+                        GmHub.enabled ? Destinations.liveTvHome : Destinations.liveTvGuide,
+                      );
                     },
                   ),
                 ),

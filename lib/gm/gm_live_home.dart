@@ -298,9 +298,15 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                   height: 52,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    itemCount: _groups.length,
+                    itemCount: _groups.length + 1,
                     separatorBuilder: (_, _) => const SizedBox(width: 10),
-                    itemBuilder: (_, i) => _Pill(
+                    itemBuilder: (_, i) => i == _groups.length
+                        ? _Pill(
+                            label: 'Tablå',
+                            selected: false,
+                            onPressed: () => context.push(Destinations.liveTvGuide),
+                          )
+                        : _Pill(
                       label: _groups[i],
                       selected: _groups[i] == _group,
                       onPressed: () {

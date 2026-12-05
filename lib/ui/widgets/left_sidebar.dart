@@ -880,16 +880,8 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
           kind: NavEntryKind.liveTv,
           label: l10n.liveTv,
           icon: Icons.live_tv_rounded,
-          current: _isActive(Destinations.liveTvGuide),
-          onSelect: () => goTop(Destinations.liveTvGuide),
-        ),
-      if (_showLiveTvButton && GmHub.enabled)
-        NavEntry(
-          id: 'gm-home',
-          label: 'Kanaler',
-          icon: Icons.live_tv_rounded,
-          current: _isActive(Destinations.liveTvHome),
-          onSelect: () => goTop(Destinations.liveTvHome),
+          current: _isActive(Destinations.liveTvGuide) || _isActive(Destinations.liveTvHome),
+          onSelect: () => goTop(GmHub.enabled ? Destinations.liveTvHome : Destinations.liveTvGuide),
         ),
       if (_showLiveTvButton && GmHub.enabled)
         NavEntry(
@@ -1628,29 +1620,14 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
                     showLabel: _showLabels,
                     onPressed: () {
                       _onNavigate();
-                      if (_isActive(Destinations.liveTvGuide)) {
+                      if (_isActive(Destinations.liveTvGuide) || _isActive(Destinations.liveTvHome)) {
                         _exitSidebarToContent();
                         return;
                       }
                       _markNavigationAwayFromSidebar();
-                      context.navigateTopLevel(Destinations.liveTvGuide);
-                    },
-                  ),
-                if (showLiveTv && GmHub.enabled)
-                  _SidebarItem(
-                    key: const ValueKey('sidebar-gm-home'),
-                    icon: Icons.live_tv_rounded,
-                    label: 'Kanaler',
-                    baseColor: nextMainSidebarColor(),
-                    showLabel: _showLabels,
-                    onPressed: () {
-                      _onNavigate();
-                      if (_isActive(Destinations.liveTvHome)) {
-                        _exitSidebarToContent();
-                        return;
-                      }
-                      _markNavigationAwayFromSidebar();
-                      context.navigateTopLevel(Destinations.liveTvHome);
+                      context.navigateTopLevel(
+                        GmHub.enabled ? Destinations.liveTvHome : Destinations.liveTvGuide,
+                      );
                     },
                   ),
                 if (showLiveTv && GmHub.enabled)
