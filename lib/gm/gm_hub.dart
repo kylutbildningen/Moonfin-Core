@@ -249,10 +249,9 @@ class GmHub {
     if (archive != null) {
       final w = archive[token];
       if (w == null) return null;
-      if (start.isBefore(w.$1.subtract(const Duration(minutes: 5))) ||
-          end.isAfter(w.$2.add(const Duration(minutes: 5)))) {
-        return null;
-      }
+      // Arkivet växer hela tiden framåt; kontrollen körs var tredje timme, så
+      // bara början av fönstret begränsar. Det som sänts sedan dess finns också.
+      if (start.isBefore(w.$1.subtract(const Duration(minutes: 5)))) return null;
     }
     final from = start.subtract(const Duration(minutes: 1));
     final minutes = end.difference(from).inMinutes + 4;
