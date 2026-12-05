@@ -54,7 +54,13 @@ class _GmFocusableState extends State<GmFocusable> {
       setState(() => _focused = f);
       if (f) {
         widget.onFocus?.call();
-        Scrollable.ensureVisible(context, alignment: 0.1, duration: const Duration(milliseconds: 150));
+        // Minsta möjliga scroll, så radens rubrik ovanför inte försvinner
+        Scrollable.ensureVisible(context,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+            duration: const Duration(milliseconds: 150));
+        Scrollable.ensureVisible(context,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+            duration: const Duration(milliseconds: 150));
       }
     },
     child: widget.builder(_focused),
