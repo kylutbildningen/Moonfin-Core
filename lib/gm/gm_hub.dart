@@ -27,6 +27,9 @@ class GmChannelRef {
   final DateTime? start;
   final bool ppv;
 
+  /// Hubbens kanal-token (samma som i /play/<token>.ts), för kanaltester.
+  final String token;
+
   const GmChannelRef({
     required this.number,
     required this.id,
@@ -35,6 +38,7 @@ class GmChannelRef {
     required this.logo,
     required this.start,
     required this.ppv,
+    this.token = '',
   });
 
   factory GmChannelRef.fromJson(Map<String, dynamic> j) => GmChannelRef(
@@ -45,7 +49,18 @@ class GmChannelRef {
     logo: j['logo'] as String? ?? '',
     start: DateTime.tryParse(j['start'] as String? ?? '')?.toLocal(),
     ppv: j['ppv'] == true,
+    token: j['token'] as String? ?? '',
   );
+
+  /// true = fungerar, false = fungerar inte, null = inte testad.
+  bool? get healthy => GmHub.instance.health[token]?.ok;
+}
+
+class GmHealth {
+  final bool ok;
+  final String why;
+  final DateTime checked;
+  const GmHealth(this.ok, this.why, this.checked);
 }
 
 enum GmEventState { live, upcoming, past }
@@ -62,6 +77,9 @@ class GmSportEvent {
   final bool ppv;
   final List<GmChannelRef> channels;
 
+  /// Kanalens dygnsprogram (t.ex. Rally-TV 17–05), inget riktigt event.
+  final bool filler;
+
   const GmSportEvent({
     required this.title,
     required this.league,
@@ -73,6 +91,7 @@ class GmSportEvent {
     required this.desc,
     required this.ppv,
     required this.channels,
+    this.filler = false,
   });
 
   factory GmSportEvent.fromJson(Map<String, dynamic> j) {
@@ -91,6 +110,7 @@ class GmSportEvent {
       image: j['image'] as String? ?? '',
       desc: j['desc'] as String? ?? '',
       ppv: j['ppv'] == true,
+      filler: j['filler'] == true,
       channels: [
         for (final c in (j['channels'] as List? ?? const []))
           GmChannelRef.fromJson(Map<String, dynamic>.from(c as Map)),
@@ -129,6 +149,42 @@ class GmHub {
 
   GmSports? _sports;
   DateTime? _sportsAt;
+
+  /// Senaste kanaltester från hubben (token -> status).
+  Map<String, GmHealth> health = const {};
+
+  Future<void> loadHealth() async {
+    try {
+      final res = await http
+          .get(Uri.parse('$baseUrl/out/health.json'))
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) return;
+      final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      health = {
+        for (final e in ((data['channels'] as Map?) ?? const {}).entries)
+          e.key.toString(): GmHealth(
+            (e.value as Map)['ok'] == true,
+            (e.value as Map)['why']?.toString() ?? '',
+            DateTime.fromMillisecondsSinceEpoch((((e.value as Map)['checked'] as num?) ?? 0).toInt() * 1000),
+          ),
+      };
+    } catch (_) {}
+  }
+
+  /// Rapportera en kanal som trasig (gäller tills hubbens nästa lyckade test).
+  Future<bool> reportBroken(String token) async {
+    if (token.isEmpty) return false;
+    try {
+      final res = await http
+          .post(Uri.parse('$baseUrl/health/report/$token'))
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode == 200) {
+        health = {...health, token: GmHealth(false, 'rapporterad från appen', DateTime.now())};
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
   Map<String, String>? _channelIds;
 
   Future<GmSports> sports({bool force = false}) async {
@@ -153,6 +209,7 @@ class GmHub {
       for (final e in (data['events'] as List? ?? const []))
         GmSportEvent.fromJson(Map<String, dynamic>.from(e as Map)),
     ];
+    await loadHealth();
     _sports = GmSports(sports, events);
     _sportsAt = DateTime.now();
     return _sports!;

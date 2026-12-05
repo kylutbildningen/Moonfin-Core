@@ -29,6 +29,20 @@ class GmSportScreen extends StatefulWidget {
   State<GmSportScreen> createState() => _GmSportScreenState();
 }
 
+/// Alla kanaler för eventet är testade och fungerar inte.
+bool _broken(GmSportEvent e) =>
+    e.channels.isNotEmpty && e.channels.every((c) => c.healthy == false);
+
+/// Fungerande först, otestade sedan, trasiga sist.
+List<GmChannelRef> _ordered(GmSportEvent e) {
+  int rank(GmChannelRef c) => switch (c.healthy) {
+    true => 0,
+    null => 1,
+    false => 2,
+  };
+  return [...e.channels]..sort((a, b) => rank(a).compareTo(rank(b)));
+}
+
 class _Section {
   final String title;
   final List<GmSportEvent> events;
@@ -103,7 +117,17 @@ class _GmSportScreenState extends State<GmSportScreen> {
     final laterToday = <GmSportEvent>[];
     final byDay = <DateTime, List<GmSportEvent>>{};
     final past = <GmSportEvent>[];
+    final filler = <GmSportEvent>[];
+    final broken = <GmSportEvent>[];
     for (final e in _events) {
+      if (e.filler) {
+        if (e.stateNow == GmEventState.live) filler.add(e);
+        continue;
+      }
+      if (_broken(e) && e.stateNow != GmEventState.past) {
+        broken.add(e);
+        continue;
+      }
       switch (e.stateNow) {
         case GmEventState.live:
           live.add(e);
@@ -136,6 +160,8 @@ class _GmSportScreenState extends State<GmSportScreen> {
           byDay[d]!..sort(byStart),
         ),
       if (past.isNotEmpty) _Section('Tidigare i dag', past),
+      if (filler.isNotEmpty) _Section('Sportkanaler', filler..sort(byStart)),
+      if (broken.isNotEmpty) _Section('Fungerar inte just nu', broken..sort(byStart)),
     ];
   }
 
@@ -168,7 +194,8 @@ class _GmSportScreenState extends State<GmSportScreen> {
   Future<void> _open(GmSportEvent e) async {
     switch (e.stateNow) {
       case GmEventState.live:
-        if (e.channels.length == 1) return _playRef(e.channels.first);
+        final chans = _ordered(e);
+        if (chans.length == 1 && chans.first.healthy != false) return _playRef(chans.first);
         final pick = await _pickChannel(e);
         if (pick != null) await _playRef(pick);
       case GmEventState.past:
@@ -184,43 +211,83 @@ class _GmSportScreenState extends State<GmSportScreen> {
     }
   }
 
-  Future<GmChannelRef?> _pickChannel(GmSportEvent e) => showDialog<GmChannelRef>(
-    context: context,
-    builder: (ctx) => Dialog(
-      backgroundColor: const Color(0xFF0E1C2B),
-      child: SizedBox(
-        width: 460,
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.all(16),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
-              child: Text('Välj kanal för ${e.title}',
-                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
-            ),
-            for (var i = 0; i < e.channels.length; i++)
-              ListTile(
-                autofocus: i == 0,
-                leading: e.channels[i].logo.isEmpty
-                    ? null
-                    : SizedBox(
-                        width: 48,
-                        height: 30,
-                        child: BoundedNetworkImage(
-                            imageUrl: e.channels[i].logo, fit: BoxFit.contain, maxWidth: 120),
-                      ),
-                title: Text(e.channels[i].name, style: const TextStyle(color: Colors.white, fontSize: 16)),
-                subtitle: e.channels[i].ppv
-                    ? const Text('PPV', style: TextStyle(color: gmMuted, fontSize: 12))
-                    : null,
-                onTap: () => Navigator.of(ctx).pop(e.channels[i]),
+  Widget _statusIcon(GmChannelRef c) => switch (c.healthy) {
+    true => const Icon(Icons.check_circle, color: gmAccent, size: 20),
+    false => const Icon(Icons.cancel, color: Color(0xFFD93A4A), size: 20),
+    null => const Icon(Icons.radio_button_unchecked, color: gmMuted, size: 18),
+  };
+
+  String _statusText(GmChannelRef c) {
+    final h = GmHub.instance.health[c.token];
+    final parts = [
+      if (c.ppv) 'PPV',
+      if (h != null) (h.ok ? 'fungerar' : 'fungerar inte: ${h.why}') + ' (${gmHhmm(h.checked)})' else 'inte testad',
+    ];
+    return parts.join(' · ');
+  }
+
+  Future<GmChannelRef?> _pickChannel(GmSportEvent e, {bool report = false}) async {
+    final chans = _ordered(e);
+    final picked = await showDialog<Object>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: const Color(0xFF0E1C2B),
+        child: SizedBox(
+          width: 520,
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(16),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
+                child: Text(report ? 'Vilken kanal fungerar inte?' : 'Välj kanal för ${e.title}',
+                    style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
               ),
-          ],
+              for (var i = 0; i < chans.length; i++)
+                ListTile(
+                  autofocus: i == 0,
+                  leading: chans[i].logo.isEmpty
+                      ? _statusIcon(chans[i])
+                      : SizedBox(
+                          width: 48,
+                          height: 30,
+                          child: BoundedNetworkImage(imageUrl: chans[i].logo, fit: BoxFit.contain, maxWidth: 120),
+                        ),
+                  title: Text(chans[i].name, style: const TextStyle(color: Colors.white, fontSize: 16)),
+                  subtitle: Text(_statusText(chans[i]), style: const TextStyle(color: gmMuted, fontSize: 12)),
+                  trailing: chans[i].logo.isEmpty ? null : _statusIcon(chans[i]),
+                  onTap: () => Navigator.of(ctx).pop(chans[i]),
+                ),
+              if (!report) ...[
+                const Divider(color: Color(0x33FFFFFF)),
+                ListTile(
+                  leading: const Icon(Icons.report_outlined, color: gmMuted),
+                  title: const Text('Rapportera att en kanal inte fungerar',
+                      style: TextStyle(color: gmMuted, fontSize: 15)),
+                  onTap: () => Navigator.of(ctx).pop('report'),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+    if (picked == 'report') {
+      final bad = await _pickChannel(e, report: true);
+      if (bad != null && mounted) {
+        final ok = await GmHub.instance.reportBroken(bad.token);
+        if (!mounted) return null;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(ok
+              ? '${bad.name} är markerad som trasig tills hubben testat den igen.'
+              : 'Kunde inte rapportera ${bad.name}.'),
+        ));
+        setState(() {});
+      }
+      return null;
+    }
+    return picked is GmChannelRef ? picked : null;
+  }
 
   Future<void> _info(GmSportEvent e, String message) => showDialog<void>(
     context: context,
@@ -522,7 +589,8 @@ class _EventCard extends StatelessWidget {
     final e = event;
     final state = e.stateNow;
     final logo = e.channels.isEmpty ? '' : e.channels.first.logo;
-    final meta = switch (state) {
+    final broken = _broken(e) && state != GmEventState.past;
+    final meta = broken ? 'Fungerar inte just nu' : switch (state) {
       GmEventState.live => '${gmHhmm(e.start)}–${gmHhmm(e.stop)} · ${gmSpan(e.stop.difference(now))} kvar',
       GmEventState.upcoming => e.start.difference(now) < const Duration(hours: 3)
           ? '${gmHhmm(e.start)} · om ${gmSpan(e.start.difference(now))}'
@@ -548,7 +616,7 @@ class _EventCard extends StatelessWidget {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(9),
                 child: Opacity(
-                  opacity: state == GmEventState.past && !catchup ? 0.55 : 1,
+                  opacity: (state == GmEventState.past && !catchup) || broken ? 0.45 : 1,
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
