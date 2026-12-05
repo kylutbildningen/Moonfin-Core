@@ -70,7 +70,6 @@ class _Program {
     return (t.difference(start).inSeconds / total).clamp(0.0, 1.0);
   }
 
-  int minutesLeft(DateTime t) => end.difference(t).inMinutes.clamp(0, 1 << 20);
 }
 
 String _hhmm(DateTime t) =>
@@ -459,7 +458,7 @@ class _Hero extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 10),
-                Text('${p.minutesLeft(now)} min kvar',
+                Text(_left(p, now, long: true),
                     style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
               ],
             ],
@@ -637,7 +636,7 @@ class _ChannelCard extends StatelessWidget {
                       top: 0,
                       right: 0,
                       child: Text(channel.number,
-                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                          style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w500)),
                     ),
                   ],
                 ),
@@ -646,24 +645,35 @@ class _ChannelCard extends StatelessWidget {
                 n == null ? 'Ingen tablå' : '${_hhmm(n.start)} ${_stripLive(n.name)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w500),
               ),
               const SizedBox(height: 4),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(2),
-                child: LinearProgressIndicator(
-                  value: n?.progressAt(time) ?? 0,
-                  minHeight: 3,
-                  backgroundColor: Colors.white24,
-                  color: _accent,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
+                      child: LinearProgressIndicator(
+                        value: n?.progressAt(time) ?? 0,
+                        minHeight: 2.5,
+                        backgroundColor: Colors.white24,
+                        color: _accent,
+                      ),
+                    ),
+                  ),
+                  if (n != null) ...[
+                    const SizedBox(width: 6),
+                    Text(_left(n, time),
+                        style: const TextStyle(color: Color(0xFFD8E8F4), fontSize: 9.5)),
+                  ],
+                ],
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 3),
               Text(
                 x == null ? '' : '${_hhmm(x.start)} ${_stripLive(x.name)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFFD8E8F4), fontSize: 12),
+                style: const TextStyle(color: Color(0xFFC6D8E6), fontSize: 10),
               ),
             ],
           ),
@@ -798,7 +808,7 @@ class _ProgramCard extends StatelessWidget {
                   child: Text(
                     p == null
                         ? 'Ingen tablå'
-                        : '${_hhmm(p.start)}–${_hhmm(p.end)} · ${p.minutesLeft(now)} min kvar',
+                        : '${_hhmm(p.start)}–${_hhmm(p.end)} · ${_left(p, now, long: true)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: _muted, fontSize: 13),
@@ -954,4 +964,16 @@ class _AutoScrollState extends State<_AutoScroll> {
     physics: const NeverScrollableScrollPhysics(),
     child: widget.child,
   );
+}
+
+/// "12 min", "1 tim 5 min", "<1 min". long lägger till "kvar".
+String _left(_Program p, DateTime now, {bool long = false}) {
+  final secs = p.end.difference(now).inSeconds;
+  final m = (secs / 60).ceil();
+  final txt = secs <= 60
+      ? '<1 min'
+      : m >= 60
+          ? '${m ~/ 60} tim${m % 60 > 0 ? ' ${m % 60} min' : ''}'
+          : '$m min';
+  return long ? '$txt kvar' : txt;
 }
