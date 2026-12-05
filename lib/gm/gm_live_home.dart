@@ -311,7 +311,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                         ? _Pill(
                             label: 'Tablå',
                             selected: false,
-                            onPressed: () => context.push(Destinations.liveTvGuide),
+                            onPressed: () => context.push(Destinations.liveTvTabla),
                           )
                         : _Pill(
                       label: _groups[i],

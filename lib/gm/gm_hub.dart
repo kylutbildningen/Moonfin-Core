@@ -223,7 +223,11 @@ class GmHub {
   void clearChannelCache() => _channelIds = null;
 
   Map<String, String>? _groupByName;
+  Map<String, int> _catchupByName = const {};
   List<String> _groupOrder = const [];
+
+  /// Kanalnamn (norm) -> antal dagar catch-up enligt hubben. Fylls av groupsByName().
+  Map<String, int> get catchupDays => _catchupByName;
   DateTime? _lineupAt;
 
   /// Grupperna från hubbens lineup.json (Sverige, Sport, PPV ...), i hubbens ordning.
@@ -243,12 +247,16 @@ class GmHub {
       if (res.statusCode != 200) return cached ?? const {};
       final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
       final map = <String, String>{};
+      final catchup = <String, int>{};
       for (final c in (data['channels'] as List? ?? const [])) {
         final m = c as Map;
         final name = m['name']?.toString() ?? '';
         final group = m['group']?.toString() ?? '';
         if (name.isNotEmpty && group.isNotEmpty) map.putIfAbsent(norm(name), () => group);
+        final days = (m['catchup_days'] as num?)?.toInt() ?? 0;
+        if (name.isNotEmpty && days > 0) catchup.putIfAbsent(norm(name), () => days);
       }
+      _catchupByName = catchup;
       _groupOrder = [
         for (final g in (data['groups'] as List? ?? const []))
           (g as Map)['name']?.toString() ?? '',

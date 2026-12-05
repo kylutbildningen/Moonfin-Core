@@ -1,3 +1,4 @@
+import '../../gm/gm_guide_screen.dart';
 import '../../gm/gm_live_home.dart';
 import '../../gm/gm_sport_screen.dart';
 import 'package:flutter/material.dart';
@@ -657,6 +658,10 @@ final appRouter = GoRouter(
         GoRoute(
           path: 'home',
           builder: (context, state) => const GmLiveHomeScreen(),
+        ),
+        GoRoute(
+          path: 'tabla',
+          builder: (context, state) => const GmGuideScreen(),
         ),
         GoRoute(
           path: 'sport',

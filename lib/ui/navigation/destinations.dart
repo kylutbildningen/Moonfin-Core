@@ -113,6 +113,7 @@ class Destinations {
   static const liveTvPlayer = '/live-tv/player';
   // Goldenmonkey: sport- och PPV-sidorna från EPG-hubben
   static const liveTvHome = '/live-tv/home';
+  static const liveTvTabla = '/live-tv/tabla';
   static const liveTvSport = '/live-tv/sport';
   static const liveTvPpv = '/live-tv/ppv';
 
