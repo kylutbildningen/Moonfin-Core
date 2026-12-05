@@ -225,6 +225,8 @@ class GmHub {
   Map<String, String>? _groupByName;
   Map<String, int> _catchupByName = const {};
   Map<String, String> _tokenByName = const {};
+  // token -> (från, till) för program som faktiskt finns i leverantörens arkiv
+  Map<String, (DateTime, DateTime)>? _archive;
   List<String> _groupOrder = const [];
 
   /// Kanalnamn (norm) -> antal dagar catch-up enligt hubben. Fylls av groupsByName().
@@ -241,6 +243,16 @@ class GmHub {
     final now = DateTime.now();
     if (now.difference(start).inDays >= days || !end.isBefore(now.add(const Duration(minutes: 1)))) {
       return null;
+    }
+    // Hubben kontrollerar vad som verkligen finns i arkivet (catchup.json)
+    final archive = _archive;
+    if (archive != null) {
+      final w = archive[token];
+      if (w == null) return null;
+      if (start.isBefore(w.$1.subtract(const Duration(minutes: 5))) ||
+          end.isAfter(w.$2.add(const Duration(minutes: 5)))) {
+        return null;
+      }
     }
     final from = start.subtract(const Duration(minutes: 1));
     final minutes = end.difference(from).inMinutes + 4;
@@ -278,8 +290,15 @@ class GmHub {
         final tok = RegExp(r'/play/([^/?#]+?)(?:\.\w+)?$').firstMatch(play)?.group(1);
         if (name.isNotEmpty && tok != null) tokens.putIfAbsent(norm(name), () => tok);
       }
-      _catchupByName = catchup;
       _tokenByName = tokens;
+      _archive = await _loadArchive();
+      final archive = _archive;
+      _catchupByName = archive == null
+          ? catchup
+          : {
+              for (final e in catchup.entries)
+                if (archive.containsKey(tokens[e.key])) e.key: e.value,
+            };
       _groupOrder = [
         for (final g in (data['groups'] as List? ?? const []))
           (g as Map)['name']?.toString() ?? '',
@@ -289,6 +308,31 @@ class GmHub {
       return map;
     } catch (_) {
       return cached ?? const {};
+    }
+  }
+
+  /// /out/catchup.json: null om hubben inte har en (äldre hubb) eller inte svarar.
+  Future<Map<String, (DateTime, DateTime)>?> _loadArchive() async {
+    try {
+      final res = await http
+          .get(Uri.parse('$baseUrl/out/catchup.json'))
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) return null;
+      final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      final out = <String, (DateTime, DateTime)>{};
+      for (final e in ((data['channels'] as Map?) ?? const {}).entries) {
+        final m = e.value as Map;
+        final from = (m['from'] as num?)?.toInt();
+        final to = (m['to'] as num?)?.toInt();
+        if (from == null || to == null) continue;
+        out[e.key.toString()] = (
+          DateTime.fromMillisecondsSinceEpoch(from * 1000),
+          DateTime.fromMillisecondsSinceEpoch(to * 1000),
+        );
+      }
+      return out;
+    } catch (_) {
+      return null;
     }
   }
 }

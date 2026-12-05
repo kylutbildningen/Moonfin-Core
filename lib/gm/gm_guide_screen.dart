@@ -687,7 +687,7 @@ class _GuideRow extends StatelessWidget {
                             dimmed: category != 'Alla' && !p.cats.contains(category),
                             catchup: channel.catchupDays > 0 &&
                                 p.isPastAt(now) &&
-                                now.difference(p.end).inDays < channel.catchupDays,
+                                GmHub.instance.catchupUrl(channel.name, p.start, p.end) != null,
                             onFocus: () => onFocus(p),
                             onPressed: () => onPressed(p),
                           ),
