@@ -347,8 +347,9 @@ class _Banner extends StatelessWidget {
     final p = c.nowOn(ch.id, now);
     final n = c.nextOn(ch.id, now);
     final logo = c.logoUrl(ch);
+    // Som Sappa: under kanalens egen logga uppe i hörnet, inte ovanpå den.
     return Positioned(
-      top: 36,
+      top: MediaQuery.sizeOf(context).height * 0.17,
       right: 48,
       width: 460,
       child: IgnorePointer(
