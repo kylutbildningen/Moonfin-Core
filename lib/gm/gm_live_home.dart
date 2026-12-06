@@ -86,6 +86,8 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
   final _client = GetIt.instance<MediaServerClient>();
   List<_Channel> _channels = const [];
   final Map<String, List<_Program>> _programs = {};
+  /// Kanaler vars tablå hämtas just nu (så att samma kanal inte begärs två gånger).
+  final Set<String> _fetching = {};
   List<String> _groups = const ['Alla'];
   String _group = 'Alla';
   String? _focusedChannelId;
@@ -148,7 +150,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
         _groups = ['Alla', ...ordered];
         _loading = false;
       });
-      await _loadPrograms();
+      await _loadPrograms(after: 59);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -162,13 +164,21 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
   List<_Channel> get _visible =>
       _group == 'Alla' ? _channels : _channels.where((c) => c.group == _group).toList();
 
-  /// Program för de kanaler som syns (först 60), nu och några timmar framåt.
-  Future<void> _loadPrograms() async {
+  /// Program, nu och några timmar framåt, för kanalerna runt [center] i den synliga
+  /// listan ([before] bakåt, [after] framåt). Hoppar över kanaler som redan är hämtade
+  /// eller håller på att hämtas, och hämtar högst 30 kanaler per anrop. En misslyckad
+  /// omgång markerar inget som hämtat, så kanalerna försöker igen nästa gång.
+  Future<void> _loadPrograms({int center = 0, int before = 8, int after = 24}) async {
+    final visible = _visible;
+    if (visible.isEmpty) return;
+    final from = (center - before).clamp(0, visible.length);
+    final to = (center + after + 1).clamp(0, visible.length);
     final ids = [
-      for (final c in _visible.take(60))
-        if (!_programs.containsKey(c.id)) c.id,
+      for (final c in visible.sublist(from, to))
+        if (!_programs.containsKey(c.id) && !_fetching.contains(c.id)) c.id,
     ];
     if (ids.isEmpty) return;
+    _fetching.addAll(ids);
     final now = DateTime.now();
     for (var i = 0; i < ids.length; i += 30) {
       final batch = ids.sublist(i, (i + 30).clamp(0, ids.length));
@@ -183,20 +193,21 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
           enableUserData: false,
           userId: _client.userId,
         );
-        for (final id in batch) {
-          _programs[id] = [];
-        }
+        final got = <String, List<_Program>>{for (final id in batch) id: []};
         for (final raw in (res['Items'] as List? ?? const [])) {
           final p = _Program.fromJson(Map<String, dynamic>.from(raw as Map));
-          (_programs[p.channelId] ??= []).add(p);
+          got[p.channelId]?.add(p);
         }
-        for (final list in _programs.values) {
+        for (final list in got.values) {
           list.sort((a, b) => a.start.compareTo(b.start));
         }
-        if (mounted) setState(() {});
+        _programs.addAll(got);
       } catch (_) {
-        // En misslyckad omgång lämnar kanalerna utan program; resten visas ändå.
+        // Inte markerade som hämtade: kanalerna försöker igen när de får fokus.
+      } finally {
+        _fetching.removeAll(batch);
       }
+      if (mounted) setState(() {});
     }
   }
 
@@ -315,7 +326,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                                   _group = g;
                                   _focusedChannelId = null;
                                 });
-                                _loadPrograms();
+                                _loadPrograms(after: 59);
                               },
                             ),
                             const SizedBox(width: 4),
@@ -355,12 +366,13 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                             logoUrl: _channelLogo(c),
                             now: _nowOn(c.id, now),
                             next: _nextOn(c.id, now),
+                            loaded: _programs.containsKey(c.id),
                             time: now,
                             autofocus: i == 0,
                             onFocus: () {
                               onFocused();
                               if (_focusedChannelId != c.id) setState(() => _focusedChannelId = c.id);
-                              if (i > 50 && !_programs.containsKey(c.id)) _loadPrograms();
+                              _loadPrograms(center: i);
                             },
                             onPressed: () => _play(c),
                           );
@@ -574,6 +586,8 @@ class _ChannelCard extends StatelessWidget {
   final String? logoUrl;
   final _Program? now;
   final _Program? next;
+  /// Tablån är hämtad (då betyder now == null att kanalen saknar program)
+  final bool loaded;
   final DateTime time;
   final bool autofocus;
   final VoidCallback onFocus;
@@ -585,6 +599,7 @@ class _ChannelCard extends StatelessWidget {
     required this.logoUrl,
     required this.now,
     required this.next,
+    required this.loaded,
     required this.time,
     required this.autofocus,
     required this.onFocus,
@@ -642,7 +657,7 @@ class _ChannelCard extends StatelessWidget {
                 ),
               ),
               Text(
-                n == null ? 'Ingen tablå' : '${_hhmm(n.start)} ${_stripLive(n.name)}',
+                n != null ? '${_hhmm(n.start)} ${_stripLive(n.name)}' : (loaded ? 'Ingen tablå' : ''),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w500),
