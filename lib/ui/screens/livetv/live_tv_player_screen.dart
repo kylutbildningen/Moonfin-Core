@@ -107,6 +107,10 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
 
   /// Goldenmonkey: Sappa-lik banner, kanalremsa och kanaltablå (bara TV + hubb).
   GmPlayerController? _gm;
+
+  /// GM-spelaren styrd med fjärrkontroll (TV). På mobil styrs den med tryck och
+  /// Moonfins vanliga kontroller finns kvar.
+  bool get _gmTv => _gm != null && PlatformDetection.isTV;
   bool _leavingPlayer = false;
   bool _infoVisible = true;
   Timer? _hideTimer;
@@ -264,8 +268,10 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
       _screensaverController.setPlaybackActive,
     );
     _currentIndex = widget.startIndex;
-    if (GmHub.enabled && PlatformDetection.isTV) {
+    // Goldenmonkey-spelaren: fjärrkontroll på TV, pekskärm på Android-mobil
+    if (GmHub.enabled && (PlatformDetection.isTV || PlatformDetection.isAndroid)) {
       _gm = GmPlayerController(
+        touch: !PlatformDetection.isTV,
         channels: _syncedChannels,
         onTune: (i) => _switchChannel(i),
         onMessage: (m) {
@@ -288,16 +294,19 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
               live: live);
           if (!mounted) return;
           await _playCurrentChannel();
-          _gm?.showBanner(_currentIndex);
+          if (PlatformDetection.isTV) _gm?.showBanner(_currentIndex);
         },
       );
       _gm!.addListener(() {
         if (mounted) setState(() {});
       });
-      _infoVisible = false;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _gm?.showBanner(_currentIndex);
-      });
+      _gm!.playingIndex = _currentIndex;
+      if (PlatformDetection.isTV) {
+        _infoVisible = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _gm?.showBanner(_currentIndex);
+        });
+      }
     }
     _applyPlayerDisplayMode();
     if (PlatformDetection.useDesktopUi) {
@@ -1094,11 +1103,15 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
       setState(() {
         _currentIndex = newIndex;
         _currentProgram = null;
-        _infoVisible = _gm == null;
+        _infoVisible = !_gmTv;
       });
-      _gm?.showBanner(newIndex);
+      if (_gmTv) {
+        _gm?.showBanner(newIndex);
+      } else {
+        _gm?.playingIndex = newIndex;
+      }
       await _playCurrentChannel();
-      if (_gm == null) _scheduleHide();
+      if (!_gmTv) _scheduleHide();
     } finally {
       _isSwitching = false;
     }
@@ -2301,6 +2314,22 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
                     ),
                     _buildTopOverlay(),
                     _buildBottomOverlay(),
+                    if (_gm != null && _gm!.touch)
+                      Positioned(
+                        right: 16,
+                        top: 0,
+                        bottom: 0,
+                        child: Center(
+                          child: FilledButton.icon(
+                            onPressed: () {
+                              _hideInfo();
+                              _gm!.openStrip(_currentIndex);
+                            },
+                            icon: const Icon(Icons.view_carousel_outlined),
+                            label: const Text('Kanaler & tablå'),
+                          ),
+                        ),
+                      ),
                   ],
                   if (_channelFailed &&
                       !_isGuidePickerOpen &&

@@ -88,11 +88,15 @@ class GmPlayerController extends ChangeNotifier {
   /// [live] = "Börja om" på programmet som pågår.
   final Future<void> Function(String url, GmProg program, GuideChannel channel, bool live) onCatchup;
 
+  /// Pekskärm (mobil): tryck och svep i stället för fjärrkontrollens pilar.
+  final bool touch;
+
   GmPlayerController({
     required this.channels,
     required this.onTune,
     required this.onMessage,
     required this.onCatchup,
+    this.touch = false,
   }) {
     // Grupperna behövs för att känna igen radiokanaler
     unawaited(GmHub.instance.groupsByName().then((_) => notifyListeners()));
@@ -313,8 +317,21 @@ class GmPlayerController extends ChangeNotifier {
         } else if (key == LogicalKeyboardKey.arrowUp) {
           // stannar i tablån
         } else if (key == LogicalKeyboardKey.select || key == LogicalKeyboardKey.enter) {
-          if (down && list.isNotEmpty) {
-            final p = list[epgIndex];
+          if (down) _activateEpg(currentIndex);
+        } else {
+          return false;
+        }
+        return true;
+    }
+  }
+
+  /// OK/tryck på programmet i tablån: byt kanal, börja om, catch-up eller visa starttid.
+  void _activateEpg(int currentIndex) {
+    {
+          final c = channels[stripIndex];
+          final list = _programs[c.id] ?? const <GmProg>[];
+          if (list.isNotEmpty) {
+            final p = list[epgIndex.clamp(0, list.length - 1)];
             final now = DateTime.now();
             if (p.isOnAt(now)) {
               final target = stripIndex;
@@ -348,12 +365,51 @@ class GmPlayerController extends ChangeNotifier {
               onMessage('${p.name} börjar ${_hhmm(p.start)}.');
             }
           }
-        } else {
-          return false;
-        }
-        return true;
     }
   }
+
+  // ---------- Pekskärm ----------
+
+  /// Tryck på ett kanalkort: annan kanal = byt dit, samma kanal = öppna tablån.
+  void tapCard(int i) {
+    stripIndex = i;
+    if (i == playingIndex) {
+      unawaited(_ensure(i));
+      _openEpg();
+      return;
+    }
+    mode = GmOverlayMode.none;
+    notifyListeners();
+    unawaited(onTune(i));
+  }
+
+  /// Håll in ett kanalkort: visa kanalens tablå utan att byta.
+  void longPressCard(int i) {
+    stripIndex = i;
+    unawaited(_ensure(i));
+    _openEpg();
+  }
+
+  /// Svep i kanalraden.
+  void scrollStrip(int delta) {
+    final n = channels.length;
+    if (n == 0) return;
+    stripFirst = (stripFirst + delta).clamp(0, (n - stripFull).clamp(0, 1 << 30));
+    if (stripIndex < stripFirst || stripIndex > stripFirst + stripFull - 1) stripIndex = stripFirst;
+    unawaited(_ensure(stripFirst + stripFull ~/ 2));
+    notifyListeners();
+  }
+
+  /// Svep eller tryck på föregående/nästa program i tablån.
+  void stepEpg(int delta) {
+    final list = _programs[channels[stripIndex].id] ?? const <GmProg>[];
+    if (list.isEmpty) return;
+    epgIndex = (epgIndex + delta).clamp(0, list.length - 1);
+    notifyListeners();
+  }
+
+  /// Tryck på programmet i mitten av tablån.
+  void tapProgram() => _activateEpg(playingIndex);
 }
 
 /// Lägg överst i spelarens Stack.
@@ -477,7 +533,12 @@ class _StripLayer extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Positioned.fill(
     child: IgnorePointer(
-      child: DecoratedBox(
+      ignoring: !c.touch,
+      child: GestureDetector(
+        // Tryck utanför korten och tablån stänger ett steg
+        behavior: HitTestBehavior.translucent,
+        onTap: c.touch ? c.back : null,
+        child: DecoratedBox(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.bottomCenter,
@@ -508,7 +569,10 @@ class _StripLayer extends StatelessWidget {
                   right: 0,
                   bottom: h + 34,
                   child: Center(
-                    child: Text(withEpg ? '▼ KANALER' : '▲ TABLÅ',
+                    child: Text(
+                        c.touch
+                            ? (withEpg ? 'SVEP FÖR FLER PROGRAM · TRYCK UTANFÖR FÖR ATT STÄNGA' : 'TRYCK: BYT KANAL · HÅLL IN: TABLÅ')
+                            : (withEpg ? '▼ KANALER' : '▲ TABLÅ'),
                         style: const TextStyle(
                             color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 1)),
                   ),
@@ -518,7 +582,13 @@ class _StripLayer extends StatelessWidget {
                   right: 0,
                   bottom: 24,
                   height: h + 8,
-                  child: ClipRect(
+                  child: GestureDetector(
+                    onHorizontalDragEnd: c.touch
+                        ? (d) => c.scrollStrip((d.primaryVelocity ?? 0) < 0
+                            ? GmPlayerController.stripFull - 1
+                            : -(GmPlayerController.stripFull - 1))
+                        : null,
+                    child: ClipRect(
                     child: OverflowBox(
                       alignment: Alignment.centerLeft,
                       maxWidth: double.infinity,
@@ -528,14 +598,18 @@ class _StripLayer extends StatelessWidget {
                           for (var i = c.stripFirst;
                               i < c.channels.length && i <= c.stripFirst + GmPlayerController.stripFull;
                               i++) ...[
-                            _ChannelCard(
-                              c: c,
-                              ch: c.channels[i],
-                              now: now,
-                              width: w,
-                              height: h,
-                              selected: i == c.stripIndex,
-                              dim: withEpg && i != c.stripIndex,
+                            GestureDetector(
+                              onTap: c.touch ? () => c.tapCard(i) : null,
+                              onLongPress: c.touch ? () => c.longPressCard(i) : null,
+                              child: _ChannelCard(
+                                c: c,
+                                ch: c.channels[i],
+                                now: now,
+                                width: w,
+                                height: h,
+                                selected: i == c.stripIndex,
+                                dim: withEpg && i != c.stripIndex,
+                              ),
                             ),
                             const SizedBox(width: gap),
                           ],
@@ -543,11 +617,13 @@ class _StripLayer extends StatelessWidget {
                       ),
                     ),
                   ),
+                  ),
                 ),
               ],
             );
           },
         ),
+      ),
       ),
     ),
   );
@@ -682,41 +758,56 @@ class _Epg extends StatelessWidget {
     final i = c.epgIndex.clamp(0, list.length - 1);
     final mainW = width * 0.5;
     String? hintFor(GmProg p, GuideChannel ch) {
+      final ok = c.touch ? 'Tryck' : 'OK';
       if (p.isOnAt(now)) {
-        if (c.stripIndex != c.playingIndex) return 'OK: byt till kanalen';
-        return GmHub.instance.startOverUrl(ch.name, p.start, p.end) != null ? 'OK: ↺ Börja om' : null;
+        if (c.stripIndex != c.playingIndex) return '$ok: byt till kanalen';
+        return GmHub.instance.startOverUrl(ch.name, p.start, p.end) != null ? '$ok: ↺ Börja om' : null;
       }
       if (p.isPastAt(now)) {
-        return GmHub.instance.catchupUrl(ch.name, p.start, p.end) != null ? 'OK: ↻ Spela upp' : null;
+        return GmHub.instance.catchupUrl(ch.name, p.start, p.end) != null ? '$ok: ↻ Spela upp' : null;
       }
       return null;
     }
 
     final sideW = width * 0.22;
-    return Row(
+    return GestureDetector(
+      onHorizontalDragEnd: c.touch ? (d) => c.stepEpg((d.primaryVelocity ?? 0) < 0 ? 1 : -1) : null,
+      child: Row(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         SizedBox(
           width: sideW,
-          child: i > 0 ? _SmallProg(c: c, p: list[i - 1], now: now, alignRight: true) : null,
+          child: i > 0
+              ? GestureDetector(
+                  onTap: c.touch ? () => c.stepEpg(-1) : null,
+                  child: _SmallProg(c: c, p: list[i - 1], now: now, alignRight: true))
+              : null,
         ),
         const SizedBox(width: 16),
         SizedBox(
           width: mainW,
-          child: _BigProg(
-            c: c,
-            p: list[i],
-            now: now,
-            hint: hintFor(list[i], ch),
+          child: GestureDetector(
+            onTap: c.touch ? c.tapProgram : null,
+            child: _BigProg(
+              c: c,
+              p: list[i],
+              now: now,
+              hint: hintFor(list[i], ch),
+            ),
           ),
         ),
         const SizedBox(width: 16),
         SizedBox(
           width: sideW,
-          child: i < list.length - 1 ? _SmallProg(c: c, p: list[i + 1], now: now, alignRight: false) : null,
+          child: i < list.length - 1
+              ? GestureDetector(
+                  onTap: c.touch ? () => c.stepEpg(1) : null,
+                  child: _SmallProg(c: c, p: list[i + 1], now: now, alignRight: false))
+              : null,
         ),
       ],
+    ),
     );
   }
 }
