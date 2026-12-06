@@ -113,15 +113,17 @@ jobs:
           NAME="$BASE-gm.$(TZ=Europe/Stockholm date +%d%m-%H%M).${GITHUB_SHA::7}"
           CODE=$(TZ=Europe/Stockholm date +%y%j%H%M)
           # En APK per processortyp: ungefär en tredjedel av storleken mot en gemensam
-          flutter build apk --release --flavor mobile --split-per-abi \
-            --build-name "$NAME" --build-number "$CODE" \
-            --dart-define=DISTRIBUTION_CHANNEL=apk \
-            --dart-define=GM_HUB_URL=$GM_HUB_URL \
-            --dart-define=GM_HUB_REMOTE=${{ secrets.GM_HUB_REMOTE }}
           mkdir -p out
-          ls -la build/app/outputs/flutter-apk/
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-mobile-release.apk out/MoonfinGM.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-mobile-release.apk out/MoonfinGM-armv7.apk
+          for ABI in arm64-v8a armeabi-v7a; do
+            case $ABI in arm64-v8a) TP=android-arm64; OUT=MoonfinGM.apk;; *) TP=android-arm; OUT=MoonfinGM-armv7.apk;; esac
+            MOONFIN_ABIS=$ABI flutter build apk --release --flavor mobile --target-platform $TP \
+              --build-name "$NAME" --build-number "$CODE" \
+              --dart-define=DISTRIBUTION_CHANNEL=apk \
+              --dart-define=GM_HUB_URL=$GM_HUB_URL \
+              --dart-define=GM_HUB_REMOTE=${{ secrets.GM_HUB_REMOTE }}
+            cp build/app/outputs/flutter-apk/app-mobile-release.apk "out/$OUT"
+          done
+          ls -la out/
 
       - uses: actions/upload-artifact@v6
         with:

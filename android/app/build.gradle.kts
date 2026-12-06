@@ -62,7 +62,9 @@ android {
         // the server, so an uninstall can lose real game progress. A distinct id
         // installs alongside instead and touches nothing.
         val testIdSuffix = System.getenv("MOONFIN_TEST_ID_SUFFIX").orEmpty()
-        val abis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        // MOONFIN_ABIS=arm64-v8a ger en mindre APK för bara den processortypen (GM-bygget)
+        val abis = System.getenv("MOONFIN_ABIS")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+            ?.takeIf { it.isNotEmpty() } ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         // Phones, tablets and TVs share this package, and the app picks the TV
         // UI and the renderer at runtime.
         create("mobile") {
