@@ -16,11 +16,12 @@ enum BottomNavTab {
 const int kMaxPinnedBottomNavTabs = 3;
 
 // Libraries sits second so a user on default settings keeps it on the bar.
+// Goldenmonkey: Live TV först, så att GM-startsidan alltid finns i mobilens meny.
 const List<BottomNavTab> _autoOrder = [
+  BottomNavTab.liveTv,
   BottomNavTab.search,
   BottomNavTab.libraries,
   BottomNavTab.favorites,
-  BottomNavTab.liveTv,
   BottomNavTab.discover,
   BottomNavTab.genres,
   BottomNavTab.calendar,
