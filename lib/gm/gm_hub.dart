@@ -15,6 +15,11 @@ const String kGmHubUrl = String.fromEnvironment(
   defaultValue: 'http://192.168.1.194:8091',
 );
 
+/// Hubbens publika adress utanför hemnätet (via Caddy, med nyckel i sökvägen),
+/// t.ex. https://epg.goldenmonkey.tv/app/<nyckel>. Sätts vid bygget med
+/// --dart-define=GM_HUB_REMOTE=... och checkas aldrig in. Tom = bara hemnätet.
+const String kGmHubRemote = String.fromEnvironment('GM_HUB_REMOTE', defaultValue: '');
+
 class GmChannelRef {
   final int number;
   final String id;
@@ -151,8 +156,33 @@ class GmHub {
   GmHub._();
   static final GmHub instance = GmHub._();
 
-  static String get baseUrl => kGmHubUrl.replaceAll(RegExp(r'/+$'), '');
-  static bool get enabled => baseUrl.isNotEmpty;
+  static String _strip(String u) => u.replaceAll(RegExp(r'/+$'), '');
+  static final String _local = _strip(kGmHubUrl);
+  static final String _remote = _strip(kGmHubRemote);
+  static String _base = _local;
+  static DateTime? _checked;
+
+  /// Senast valda adress (hemma: hubben direkt, annars den publika).
+  static String get baseUrl => _base;
+  static bool get enabled => _local.isNotEmpty || _remote.isNotEmpty;
+
+  /// Väljer adress: hubben i hemnätet om den svarar snabbt, annars den publika.
+  /// Kontrolleras högst varannan minut, eller direkt efter ett fel ([force]).
+  static Future<String> base({bool force = false}) async {
+    if (_remote.isEmpty) return _base = _local;
+    final at = _checked;
+    if (!force && at != null && DateTime.now().difference(at) < const Duration(minutes: 2)) return _base;
+    _checked = DateTime.now();
+    try {
+      final res = await http
+          .get(Uri.parse('$_local/out/health.json'))
+          .timeout(const Duration(milliseconds: 1500));
+      _base = res.statusCode == 200 ? _local : _remote;
+    } catch (_) {
+      _base = _remote;
+    }
+    return _base;
+  }
 
   GmSports? _sports;
   DateTime? _sportsAt;
@@ -163,7 +193,7 @@ class GmHub {
   Future<void> loadHealth() async {
     try {
       final res = await http
-          .get(Uri.parse('$baseUrl/out/health.json'))
+          .get(Uri.parse('${await base()}/out/health.json'))
           .timeout(const Duration(seconds: 10));
       if (res.statusCode != 200) return;
       final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
@@ -183,7 +213,7 @@ class GmHub {
     if (token.isEmpty) return false;
     try {
       final res = await http
-          .post(Uri.parse('$baseUrl/health/report/$token'))
+          .post(Uri.parse('${await base()}/health/report/$token'))
           .timeout(const Duration(seconds: 10));
       if (res.statusCode == 200) {
         health = {...health, token: GmHealth(false, 'rapporterad från appen', DateTime.now())};
@@ -202,7 +232,7 @@ class GmHub {
       return cached;
     }
     final res = await http
-        .get(Uri.parse('$baseUrl/out/sports.json'))
+        .get(Uri.parse('${await base()}/out/sports.json'))
         .timeout(const Duration(seconds: 15));
     if (res.statusCode != 200) {
       throw Exception('Hubben svarade ${res.statusCode}');
@@ -338,7 +368,7 @@ class GmHub {
     }
     try {
       final res = await http
-          .get(Uri.parse('$baseUrl/out/lineup.json'))
+          .get(Uri.parse('${await base()}/out/lineup.json'))
           .timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) return cached ?? const {};
       final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
@@ -399,7 +429,7 @@ class GmHub {
   Future<Map<String, (DateTime, DateTime)>?> _loadArchive() async {
     try {
       final res = await http
-          .get(Uri.parse('$baseUrl/out/catchup.json'))
+          .get(Uri.parse('${await base()}/out/catchup.json'))
           .timeout(const Duration(seconds: 10));
       if (res.statusCode != 200) return null;
       final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;

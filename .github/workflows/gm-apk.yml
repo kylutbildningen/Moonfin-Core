@@ -115,7 +115,8 @@ jobs:
           flutter build apk --release --flavor mobile \
             --build-name "$NAME" --build-number "$CODE" \
             --dart-define=DISTRIBUTION_CHANNEL=apk \
-            --dart-define=GM_HUB_URL=$GM_HUB_URL
+            --dart-define=GM_HUB_URL=$GM_HUB_URL \
+            --dart-define=GM_HUB_REMOTE=${{ secrets.GM_HUB_REMOTE }}
           mkdir -p out
           cp build/app/outputs/flutter-apk/app-mobile-release.apk "out/MoonfinGM-${{ github.run_number }}.apk"
 
