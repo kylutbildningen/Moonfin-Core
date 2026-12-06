@@ -424,7 +424,7 @@ class _GmSportScreenState extends State<GmSportScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(48, 10, 48, 0),
+                  padding: EdgeInsets.fromLTRB(_pad(context), 10, _pad(context), 0),
                   child: GmMenuBar(
                     center: false,
                     children: [
@@ -441,7 +441,7 @@ class _GmSportScreenState extends State<GmSportScreen> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(48, 12, 48, 0),
+                  padding: EdgeInsets.fromLTRB(_pad(context), 12, _pad(context), 0),
                   child: SizedBox(
                     height: 170,
                     child: focused == null
@@ -458,7 +458,7 @@ class _GmSportScreenState extends State<GmSportScreen> {
                 const SizedBox(height: 6),
                 Expanded(
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(48, 0, 0, 32),
+                    padding: EdgeInsets.fromLTRB(_pad(context), 0, 0, 32),
                     children: [
                       for (var si = 0; si < sections.length; si++) ...[
                         const SizedBox(height: 14),
@@ -467,7 +467,7 @@ class _GmSportScreenState extends State<GmSportScreen> {
                         const SizedBox(height: 8),
                         GmSnapRow(
                           height: (w) => w * 9 / 16 + 62,
-                          perView: 4.5,
+                          perView: _narrow(context) ? 1.5 : 4.5,
                           gap: 16,
                           itemCount: sections[si].events.length,
                           itemBuilder: (i, width, onFocused) {
@@ -691,3 +691,8 @@ class _EventCard extends StatelessWidget {
     );
   }
 }
+
+
+/// Smal skärm (mobil): färre kort per rad och mindre marginaler.
+bool _narrow(BuildContext context) => MediaQuery.sizeOf(context).width < 900;
+double _pad(BuildContext context) => _narrow(context) ? 16 : 48;

@@ -336,13 +336,20 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                             selected: false,
                             onPressed: () => context.push(Destinations.liveTvTabla),
                           ),
+                          // På mobil finns ingen sidomeny: Sport och PPV nås härifrån
+                          if (_narrow(context)) ...[
+                            const SizedBox(width: 4),
+                            _Pill(label: 'Sport', selected: false, onPressed: () => context.push(Destinations.liveTvSport)),
+                            const SizedBox(width: 4),
+                            _Pill(label: 'PPV', selected: false, onPressed: () => context.push(Destinations.liveTvPpv)),
+                          ],
                         ],
                       ),
                     ),
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(48, 12, 48, 0),
+                  padding: EdgeInsets.fromLTRB(_pad(context), 12, _pad(context), 0),
                   child: SizedBox(
                     height: 170,
                     child: _Hero(channel: focused, program: heroProgram, now: now),
@@ -351,11 +358,11 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                 const SizedBox(height: 10),
                 Expanded(
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(48, 0, 0, 32),
+                    padding: EdgeInsets.fromLTRB(_pad(context), 0, 0, 32),
                     children: [
                       _SnapRow(
                         height: (w) => w * 0.62 + 16,
-                        perView: 6.5,
+                        perView: _narrow(context) ? 2.5 : 6.5,
                         gap: 12,
                         itemCount: visible.length,
                         itemBuilder: (i, width, onFocused) {
@@ -385,7 +392,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                         const SizedBox(height: 10),
                         _SnapRow(
                           height: (w) => w * 9 / 16 + 62,
-                          perView: 4.5,
+                          perView: _narrow(context) ? 1.5 : 4.5,
                           gap: 16,
                           itemCount: popular.length,
                           itemBuilder: (i, width, onFocused) {
@@ -992,3 +999,8 @@ String _left(_Program p, DateTime now, {bool long = false}) {
           : '$m min';
   return long ? '$txt kvar' : txt;
 }
+
+
+/// Smal skärm (mobil): färre kort per rad och mindre marginaler.
+bool _narrow(BuildContext context) => MediaQuery.sizeOf(context).width < 900;
+double _pad(BuildContext context) => _narrow(context) ? 16 : 48;

@@ -1,4 +1,5 @@
 import '../../gm/gm_guide_screen.dart';
+import '../../gm/gm_hub.dart';
 import '../../gm/gm_live_home.dart';
 import '../../gm/gm_sport_screen.dart';
 import 'package:flutter/material.dart';
@@ -636,7 +637,10 @@ final appRouter = GoRouter(
     // Live TV
     GoRoute(
       path: Destinations.liveTv,
-      builder: (context, state) => const LiveTvScreen(),
+      // Goldenmonkey: på mobil går Live TV direkt till GM-startsidan (på TV via sidomenyn)
+      builder: (context, state) => GmHub.enabled && !PlatformDetection.isTV
+          ? const GmLiveHomeScreen()
+          : const LiveTvScreen(),
       routes: [
         GoRoute(
           path: 'guide',
