@@ -756,7 +756,7 @@ class _Epg extends StatelessWidget {
       );
     }
     final i = c.epgIndex.clamp(0, list.length - 1);
-    final mainW = width * 0.5;
+    final mainW = width * (c.touch ? 0.62 : 0.5);
     String? hintFor(GmProg p, GuideChannel ch) {
       final ok = c.touch ? 'Tryck' : 'OK';
       if (p.isOnAt(now)) {
@@ -769,7 +769,7 @@ class _Epg extends StatelessWidget {
       return null;
     }
 
-    final sideW = width * 0.22;
+    final sideW = width * (c.touch ? 0.15 : 0.22);
     return GestureDetector(
       onHorizontalDragEnd: c.touch ? (d) => c.stepEpg((d.primaryVelocity ?? 0) < 0 ? 1 : -1) : null,
       child: Row(
@@ -836,12 +836,13 @@ class _BigProg extends StatelessWidget {
         border: Border.all(color: Colors.white, width: 3),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Row(
+      child: LayoutBuilder(builder: (context, box) => Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (img != null)
-            AspectRatio(
-              aspectRatio: 16 / 10,
+            SizedBox(
+              // Bilden högst 45 % av kortet, så att texten får plats även på mobil
+              width: (box.maxHeight * 16 / 10).clamp(0.0, box.maxWidth * 0.45),
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -903,7 +904,7 @@ class _BigProg extends StatelessWidget {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 }
