@@ -112,13 +112,16 @@ jobs:
           BASE=$(grep -m1 '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
           NAME="$BASE-gm.$(TZ=Europe/Stockholm date +%d%m-%H%M).${GITHUB_SHA::7}"
           CODE=$(TZ=Europe/Stockholm date +%y%j%H%M)
-          flutter build apk --release --flavor mobile \
+          # En APK per processortyp: ungefär en tredjedel av storleken mot en gemensam
+          flutter build apk --release --flavor mobile --split-per-abi \
             --build-name "$NAME" --build-number "$CODE" \
             --dart-define=DISTRIBUTION_CHANNEL=apk \
             --dart-define=GM_HUB_URL=$GM_HUB_URL \
             --dart-define=GM_HUB_REMOTE=${{ secrets.GM_HUB_REMOTE }}
           mkdir -p out
-          cp build/app/outputs/flutter-apk/app-mobile-release.apk "out/MoonfinGM-${{ github.run_number }}.apk"
+          ls -la build/app/outputs/flutter-apk/
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-mobile-release.apk out/MoonfinGM.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-mobile-release.apk out/MoonfinGM-armv7.apk
 
       - uses: actions/upload-artifact@v6
         with:
@@ -132,10 +135,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp out/*.apk out/MoonfinGM.apk
           gh release delete gm-latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create gm-latest out/MoonfinGM.apk \
+          gh release create gm-latest out/MoonfinGM.apk out/MoonfinGM-armv7.apk \
             --target "${{ github.sha }}" \
             --title "Moonfin GM (bygge ${{ github.run_number }})" \
-            --notes "Senaste bygget av gm-livetv. Installera MoonfinGM.apk på Android TV." \
+            --notes "Senaste bygget av gm-livetv. MoonfinGM.apk för moderna telefoner och TV-boxar (64-bit), MoonfinGM-armv7.apk för äldre 32-bitars boxar." \
             --prerelease
