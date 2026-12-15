@@ -22,6 +22,7 @@ concurrency:
 env:
   FLUTTER_VERSION: '3.47.9'
   GM_HUB_URL: 'http://192.168.1.194:8091'
+  GM_HUB_PUBLIC: 'https://epg.goldenmonkey.tv'
 
 jobs:
   apk:
@@ -120,7 +121,7 @@ jobs:
               --build-name "$NAME" --build-number "$CODE" \
               --dart-define=DISTRIBUTION_CHANNEL=apk \
               --dart-define=GM_HUB_URL=$GM_HUB_URL \
-              --dart-define=GM_HUB_REMOTE=${{ secrets.GM_HUB_REMOTE }}
+              --dart-define=GM_HUB_PUBLIC=$GM_HUB_PUBLIC
             cp build/app/outputs/flutter-apk/app-mobile-release.apk "out/$OUT"
           done
           ls -la out/
