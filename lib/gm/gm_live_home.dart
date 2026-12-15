@@ -13,6 +13,7 @@ import 'package:server_core/server_core.dart';
 import '../ui/navigation/destinations.dart';
 import '../ui/widgets/bounded_network_image.dart';
 import 'gm_hub.dart';
+import 'gm_login_screen.dart';
 
 const _bg = Color(0xFF06101A);
 const _card = Color(0xE61E4868);
@@ -314,7 +315,9 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                         borderRadius: BorderRadius.circular(26),
                         border: Border.all(color: const Color(0x33FFFFFF)),
                       ),
-                      child: Row(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           for (final g in _groups) ...[
@@ -343,7 +346,10 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                             const SizedBox(width: 4),
                             _Pill(label: 'PPV', selected: false, onPressed: () => context.push(Destinations.liveTvPpv)),
                           ],
+                          const SizedBox(width: 4),
+                          _Pill(label: 'Konto', selected: false, onPressed: () => GmAccountScreen.open(context)),
                         ],
+                        ),
                       ),
                     ),
                   ),

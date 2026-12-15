@@ -9,16 +9,20 @@ import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
 import 'package:server_core/server_core.dart';
 
+import 'gm_auth.dart';
+
 /// Hubbens adress. Sätts vid bygget med --dart-define=GM_HUB_URL=...
 const String kGmHubUrl = String.fromEnvironment(
   'GM_HUB_URL',
   defaultValue: 'http://192.168.1.194:8091',
 );
 
-/// Hubbens publika adress utanför hemnätet (via Caddy, med nyckel i sökvägen),
-/// t.ex. https://epg.goldenmonkey.tv/app/<nyckel>. Sätts vid bygget med
-/// --dart-define=GM_HUB_REMOTE=... och checkas aldrig in. Tom = bara hemnätet.
-const String kGmHubRemote = String.fromEnvironment('GM_HUB_REMOTE', defaultValue: '');
+/// Hubbens publika adress utanför hemnätet (via Caddy). Ingen hemlighet: varje
+/// anrop kräver enhetens token (gm_auth.dart). Tom = bara hemnätet.
+const String kGmHubPublic = String.fromEnvironment(
+  'GM_HUB_PUBLIC',
+  defaultValue: 'https://epg.goldenmonkey.tv',
+);
 
 class GmChannelRef {
   final int number;
@@ -152,36 +156,81 @@ class GmSports {
   const GmSports(this.sports, this.events);
 }
 
+/// Ett fel med en text som kan visas. Innehåller aldrig adress eller biljett.
+class GmHubException implements Exception {
+  final String message;
+  const GmHubException(this.message);
+  @override
+  String toString() => message;
+}
+
 class GmHub {
   GmHub._();
   static final GmHub instance = GmHub._();
 
   static String _strip(String u) => u.replaceAll(RegExp(r'/+$'), '');
   static final String _local = _strip(kGmHubUrl);
-  static final String _remote = _strip(kGmHubRemote);
-  static String _base = _local;
+  static final String _remote = _strip(kGmHubPublic);
+  static String _origin = _local.isNotEmpty ? _local : _remote;
   static DateTime? _checked;
 
-  /// Senast valda adress (hemma: hubben direkt, annars den publika).
-  static String get baseUrl => _base;
   static bool get enabled => _local.isNotEmpty || _remote.isNotEmpty;
 
-  /// Väljer adress: hubben i hemnätet om den svarar snabbt, annars den publika.
-  /// Kontrolleras högst varannan minut, eller direkt efter ett fel ([force]).
-  static Future<String> base({bool force = false}) async {
-    if (_remote.isEmpty) return _base = _local;
+  /// Hubben i hemnätet om den svarar snabbt, annars den publika adressen, utan
+  /// sökväg (inloggningen använder /device/... direkt). Kontrolleras högst varannan minut.
+  static Future<String> origin() async {
+    if (_remote.isEmpty || _local.isEmpty) return _origin;
     final at = _checked;
-    if (!force && at != null && DateTime.now().difference(at) < const Duration(minutes: 2)) return _base;
+    if (at != null && DateTime.now().difference(at) < const Duration(minutes: 2)) return _origin;
     _checked = DateTime.now();
     try {
       final res = await http
           .get(Uri.parse('$_local/out/health.json'))
           .timeout(const Duration(milliseconds: 1500));
-      _base = res.statusCode == 200 ? _local : _remote;
+      _origin = res.statusCode == 200 ? _local : _remote;
     } catch (_) {
-      _base = _remote;
+      _origin = _remote;
     }
-    return _base;
+    return _origin;
+  }
+
+  /// Adressen för appens anrop: <hubb>/app. Token går som Authorization (gmHttp).
+  static Future<String> base() async {
+    await GmAuth.init();
+    return '${await origin()}/app';
+  }
+
+  /// Spelbar adress för en ström i hubben ([path] från [catchupUrl] eller
+  /// [startOverUrl]). Spelaren kan inte skicka Authorization: hubben ger en
+  /// biljett som gäller bara den här strömmen och den här enheten.
+  static Future<String> playUrl(String path) async {
+    final uri = Uri.parse(path);
+    final res = await gmHttp
+        .post(
+          Uri.parse('${await base()}/enhet/biljett'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'path': uri.path}),
+        )
+        .timeout(const Duration(seconds: 10));
+    if (!GmAuth.check(res)) {
+      throw GmHubException(res.statusCode == 403 ? 'Kontot har gått ut eller är spärrat.' : 'Logga in igen under Live TV.');
+    }
+    if (res.statusCode != 200) throw GmHubException('Hubben svarade ${res.statusCode}.');
+    final url = (jsonDecode(utf8.decode(res.bodyBytes)) as Map)['url'] as String;
+    return '$_origin$url${uri.hasQuery ? '?${uri.query}' : ''}';
+  }
+
+  /// Glömmer allt som hämtats, när enheten loggas ut.
+  void reset() {
+    _sports = null;
+    _sportsAt = null;
+    health = const {};
+    _groupByName = null;
+    _catchupByName = const {};
+    _tokenByName = const {};
+    _archive = null;
+    _groupOrder = const [];
+    _lineupAt = null;
   }
 
   GmSports? _sports;
@@ -192,7 +241,7 @@ class GmHub {
 
   Future<void> loadHealth() async {
     try {
-      final res = await http
+      final res = await gmHttp
           .get(Uri.parse('${await base()}/out/health.json'))
           .timeout(const Duration(seconds: 10));
       if (res.statusCode != 200) return;
@@ -212,7 +261,7 @@ class GmHub {
   Future<bool> reportBroken(String token) async {
     if (token.isEmpty) return false;
     try {
-      final res = await http
+      final res = await gmHttp
           .post(Uri.parse('${await base()}/health/report/$token'))
           .timeout(const Duration(seconds: 10));
       if (res.statusCode == 200) {
@@ -231,10 +280,10 @@ class GmHub {
         DateTime.now().difference(_sportsAt!) < const Duration(minutes: 2)) {
       return cached;
     }
-    final res = await http
+    final res = await gmHttp
         .get(Uri.parse('${await base()}/out/sports.json'))
         .timeout(const Duration(seconds: 15));
-    if (res.statusCode != 200) {
+    if (!GmAuth.check(res) || res.statusCode != 200) {
       throw Exception('Hubben svarade ${res.statusCode}');
     }
     final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
@@ -326,7 +375,7 @@ class GmHub {
   /// Kanalnamn (norm) -> antal dagar catch-up enligt hubben. Fylls av groupsByName().
   Map<String, int> get catchupDays => _catchupByName;
 
-  /// Catch-up-adress i hubben för ett sänt program, eller null om kanalen
+  /// Catch-up-väg i hubben (spelas via [playUrl]) för ett sänt program, eller null om kanalen
   /// saknar catch-up / inte finns i lineup.json. Hämtar en minut före start och
   /// några minuter efter slut, eftersom tablå och sändning sällan stämmer exakt.
   String? catchupUrl(String channelName, DateTime start, DateTime end) {
@@ -349,7 +398,7 @@ class GmHub {
     }
     final from = start.subtract(const Duration(minutes: 1));
     final minutes = end.difference(from).inMinutes + 4;
-    return '$baseUrl/catchup/$token.ts?start=${from.millisecondsSinceEpoch ~/ 1000}&dur=$minutes';
+    return '/catchup/$token.ts?start=${from.millisecondsSinceEpoch ~/ 1000}&dur=$minutes';
   }
   DateTime? _lineupAt;
 
@@ -367,10 +416,10 @@ class GmHub {
       return cached;
     }
     try {
-      final res = await http
+      final res = await gmHttp
           .get(Uri.parse('${await base()}/out/lineup.json'))
           .timeout(const Duration(seconds: 15));
-      if (res.statusCode != 200) return cached ?? const {};
+      if (!GmAuth.check(res) || res.statusCode != 200) return cached ?? const {};
       final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
       final map = <String, String>{};
       final catchup = <String, int>{};
@@ -407,7 +456,7 @@ class GmHub {
     }
   }
 
-  /// "Börja om": catch-up-adress för ett program som pågår just nu, från dess
+  /// "Börja om": catch-up-väg (spelas via [playUrl]) för ett program som pågår just nu, från dess
   /// början. Null om kanalen inte har verifierat arkiv.
   String? startOverUrl(String channelName, DateTime start, DateTime end) {
     final key = norm(channelName);
@@ -422,13 +471,13 @@ class GmHub {
     }
     final from = start.subtract(const Duration(minutes: 1));
     final minutes = end.difference(from).inMinutes + 4;
-    return '$baseUrl/catchup/$token.ts?start=${from.millisecondsSinceEpoch ~/ 1000}&dur=$minutes';
+    return '/catchup/$token.ts?start=${from.millisecondsSinceEpoch ~/ 1000}&dur=$minutes';
   }
 
   /// /out/catchup.json: null om hubben inte har en (äldre hubb) eller inte svarar.
   Future<Map<String, (DateTime, DateTime)>?> _loadArchive() async {
     try {
-      final res = await http
+      final res = await gmHttp
           .get(Uri.parse('${await base()}/out/catchup.json'))
           .timeout(const Duration(seconds: 10));
       if (res.statusCode != 200) return null;

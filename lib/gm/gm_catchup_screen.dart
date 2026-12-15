@@ -23,6 +23,7 @@ import 'package:moonfin_native_video/moonfin_native_video.dart';
 
 import '../playback/media3_player_backend.dart';
 import '../util/platform_detection.dart';
+import 'gm_hub.dart';
 
 const _accent = Color(0xFF4FD1C5);
 const _panel = Color(0xE60B1724);
@@ -42,6 +43,7 @@ String _dur(Duration d) {
 }
 
 class GmCatchupScreen extends StatefulWidget {
+  /// Strömmens väg i hubben (/catchup/...); biljetten hämtas vid uppspelning.
   final String url;
   final String title;
   final String channelName;
@@ -195,7 +197,24 @@ class _GmCatchupScreenState extends State<GmCatchupScreen> {
     _showInfo(keep: true);
   }
 
-  Future<void> _openUrl(String url) async {
+  int _opening = 0;
+
+  Future<void> _openUrl(String path) async {
+    final mine = ++_opening;
+    final String url;
+    try {
+      url = await GmHub.playUrl(path);
+    } catch (e) {
+      if (mounted && mine == _opening) {
+        setState(() {
+          _buffering = false;
+          _error = e is GmHubException ? e.message : 'Hubben svarar inte.';
+        });
+      }
+      return;
+    }
+    // Stängd, eller ett nyare hopp medan biljetten hämtades
+    if (!mounted || mine != _opening) return;
     if (_m3) {
       await _media3.play({'url': url, 'container': 'ts', 'itemName': widget.title});
     } else {

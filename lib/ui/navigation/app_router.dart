@@ -1,6 +1,7 @@
 import '../../gm/gm_guide_screen.dart';
 import '../../gm/gm_hub.dart';
 import '../../gm/gm_live_home.dart';
+import '../../gm/gm_login_screen.dart';
 import '../../gm/gm_sport_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
@@ -639,7 +640,7 @@ final appRouter = GoRouter(
       path: Destinations.liveTv,
       // Goldenmonkey: på mobil går Live TV direkt till GM-startsidan (på TV via sidomenyn)
       builder: (context, state) => GmHub.enabled && !PlatformDetection.isTV
-          ? const GmLiveHomeScreen()
+          ? const GmGate(child: GmLiveHomeScreen())
           : const LiveTvScreen(),
       routes: [
         GoRoute(
@@ -661,19 +662,19 @@ final appRouter = GoRouter(
         ),
         GoRoute(
           path: 'home',
-          builder: (context, state) => const GmLiveHomeScreen(),
+          builder: (context, state) => const GmGate(child: GmLiveHomeScreen()),
         ),
         GoRoute(
           path: 'tabla',
-          builder: (context, state) => const GmGuideScreen(),
+          builder: (context, state) => const GmGate(child: GmGuideScreen()),
         ),
         GoRoute(
           path: 'sport',
-          builder: (context, state) => const GmSportScreen(),
+          builder: (context, state) => const GmGate(child: GmSportScreen()),
         ),
         GoRoute(
           path: 'ppv',
-          builder: (context, state) => const GmSportScreen(ppvOnly: true),
+          builder: (context, state) => const GmGate(child: GmSportScreen(ppvOnly: true)),
         ),
         GoRoute(
           path: 'recordings',
