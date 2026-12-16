@@ -405,6 +405,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                           if (GmRegion.tabs.isNotEmpty) ...[
                             for (final code in GmRegion.tabs) ...[
                               _Pill(
+                                key: ValueKey('flik-$code'),
                                 label: GmRegion.name(code),
                                 selected: code == GmRegion.current,
                                 onPressed: () => GmRegion.pickTab(code),
@@ -417,8 +418,10 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                                 margin: const EdgeInsets.symmetric(horizontal: 10),
                                 color: const Color(0x55FFFFFF)),
                           ],
+                          // Nycklarna håller kvar markeringen på samma knapp när gruppnamnen byts
                           for (final g in _groups) ...[
                             _Pill(
+                              key: ValueKey('grupp-$g'),
                               label: g,
                               selected: g == _group,
                               onPressed: () {
@@ -432,6 +435,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                             const SizedBox(width: 4),
                           ],
                           _Pill(
+                            key: const ValueKey('tabla'),
                             label: 'Tablå',
                             selected: false,
                             onPressed: () => context.push(Destinations.liveTvTabla),
@@ -444,7 +448,12 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                             _Pill(label: 'PPV', selected: false, onPressed: () => context.push(Destinations.liveTvPpv)),
                           ],
                           const SizedBox(width: 4),
-                          _Pill(label: 'Konto', selected: false, onPressed: () => GmAccountScreen.open(context)),
+                          _Pill(
+                            key: const ValueKey('konto'),
+                            label: 'Konto',
+                            selected: false,
+                            onPressed: () => GmAccountScreen.open(context),
+                          ),
                         ],
                         ),
                       ),
@@ -672,7 +681,7 @@ class _Pill extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onPressed;
-  const _Pill({required this.label, required this.selected, required this.onPressed});
+  const _Pill({super.key, required this.label, required this.selected, required this.onPressed});
 
   @override
   Widget build(BuildContext context) => _Focusable(
