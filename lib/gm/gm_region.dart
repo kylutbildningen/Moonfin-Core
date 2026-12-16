@@ -11,7 +11,8 @@
 //   direkt därifrån (gm_region_player.dart), utan arkiv.
 //
 //   Hubbens signal (/enhet/signal) gör att sidorna läses om direkt när kontots
-//   regioner ändras.
+//   regioner eller profilen ändras, till exempel i Vesper GM. Profilen läses
+//   också om när appen kommer tillbaka i förgrunden.
 import 'dart:async';
 import 'dart:convert';
 
@@ -190,16 +191,19 @@ class GmRegion {
     return GetIt.instance<UserRepository>().currentUser?.name ?? '';
   }
 
-  static Future<void> loadProfiles() async {
+  /// false = hubben svarade inte, det gamla gäller.
+  static Future<bool> loadProfiles() async {
     await GmAuth.init();
-    if (!GmAuth.signedIn) return;
+    if (!GmAuth.signedIn) return false;
     try {
       final res = await gmHttp
           .get(Uri.parse('${await GmHub.base()}/vod/profiles'))
           .timeout(const Duration(seconds: 10));
       _setProfiles(res, (await SharedPreferences.getInstance()).getInt(_keyProfile));
+      return true;
     } catch (e) {
       debugPrint('GM: profilerna gick inte att hämta (${e.runtimeType})');
+      return false;
     }
   }
 
@@ -287,17 +291,31 @@ class GmRegion {
   }
 }
 
-/// Väntar på hubbens besked om ändrade listor medan någon GM-sida finns kvar
+/// Väntar på hubbens besked om ändrade listor och profiler medan någon GM-sida finns kvar
 /// och appen visas.
 class GmListSignal {
   GmListSignal._();
   static int _users = 0;
   static bool _running = false;
   static String _rev = '';
+  static String _profileRev = '';
+  static Completer<void>? _pause;
 
   static void start() {
     _users++;
+    _wake();
     if (!_running) unawaited(_run());
+  }
+
+  static void _wake() {
+    final p = _pause;
+    if (p != null && !p.isCompleted) p.complete();
+  }
+
+  /// Appen är tillbaka i förgrunden.
+  static void resumed() {
+    unawaited(GmRegion.loadProfiles());
+    _wake();
   }
 
   static void stop() => _users--;
@@ -310,11 +328,21 @@ class GmListSignal {
       if (GmHub.enabled && GmAuth.signedIn && (life == null || life == AppLifecycleState.resumed)) {
         try {
           final res = await gmHttp
-              .get(Uri.parse('${await GmHub.base()}/enhet/signal?rev=$_rev'))
+              .get(Uri.parse('${await GmHub.base()}/enhet/signal?rev=$_rev&profil=$_profileRev'))
               .timeout(const Duration(seconds: 70));
           if (GmAuth.check(res) && res.statusCode == 200) {
             wait = const Duration(seconds: 1);
-            final rev = (jsonDecode(res.body) as Map)['list_rev'] as String? ?? '';
+            final j = jsonDecode(res.body) as Map;
+            final profile = j['profile_rev'] as String? ?? '';
+            if (profile != _profileRev) {
+              if (await GmRegion.loadProfiles()) {
+                _profileRev = profile;
+                debugPrint('GM: profilerna lästa, region ${GmRegion.choice}');
+              } else {
+                wait = const Duration(seconds: 5);
+              }
+            }
+            final rev = j['list_rev'] as String? ?? '';
             if (rev.isNotEmpty && rev != _rev) {
               final first = _rev.isEmpty;
               _rev = rev;
@@ -330,7 +358,9 @@ class GmListSignal {
           // Hubben svarar inte: försök igen om en stund.
         }
       }
-      await Future<void>.delayed(wait);
+      if (_users <= 0) break;
+      final pause = _pause = Completer<void>();
+      await pause.future.timeout(wait, onTimeout: () {});
     }
     _running = false;
   }

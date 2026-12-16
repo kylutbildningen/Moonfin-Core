@@ -86,7 +86,10 @@ class _GmGateState extends State<GmGate> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(GmAuth.refresh());
+    if (state == AppLifecycleState.resumed) {
+      unawaited(GmAuth.refresh());
+      GmListSignal.resumed();
+    }
   }
 
   void _changed() {
