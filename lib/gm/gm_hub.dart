@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:server_core/server_core.dart';
 
 import 'gm_auth.dart';
+import 'gm_region.dart';
 
 /// Hubbens adress. Sätts vid bygget med --dart-define=GM_HUB_URL=...
 const String kGmHubUrl = String.fromEnvironment(
@@ -39,6 +40,9 @@ class GmChannelRef {
   /// Hubbens kanal-token (samma som i /play/<token>.ts), för kanaltester.
   final String token;
 
+  /// Kanalens region (SE, ES). Bara Sveriges kanaler finns i Polyfin.
+  final String country;
+
   const GmChannelRef({
     required this.number,
     required this.id,
@@ -48,6 +52,7 @@ class GmChannelRef {
     required this.start,
     required this.ppv,
     this.token = '',
+    this.country = 'SE',
   });
 
   factory GmChannelRef.fromJson(Map<String, dynamic> j) => GmChannelRef(
@@ -58,6 +63,7 @@ class GmChannelRef {
     logo: j['logo'] as String? ?? '',
     start: DateTime.tryParse(j['start'] as String? ?? '')?.toLocal(),
     ppv: j['ppv'] == true,
+    country: j['country'] as String? ?? 'SE',
     token: j['token'] as String? ?? '',
   );
 
@@ -235,6 +241,7 @@ class GmHub {
 
   GmSports? _sports;
   DateTime? _sportsAt;
+  String? _sportsFor;
 
   /// Senaste kanaltester från hubben (token -> status).
   Map<String, GmHealth> health = const {};
@@ -274,14 +281,17 @@ class GmHub {
   Map<String, String>? _channelIds;
 
   Future<GmSports> sports({bool force = false}) async {
+    await GmRegion.ready();
     final cached = _sports;
+    final region = GmRegion.choice;
     if (!force &&
         cached != null &&
+        _sportsFor == region &&
         DateTime.now().difference(_sportsAt!) < const Duration(minutes: 2)) {
       return cached;
     }
     final res = await gmHttp
-        .get(Uri.parse('${await base()}/out/sports.json'))
+        .get(Uri.parse('${await base()}/out/sports.json?region=$region'))
         .timeout(const Duration(seconds: 15));
     if (!GmAuth.check(res) || res.statusCode != 200) {
       throw Exception('Hubben svarade ${res.statusCode}');
@@ -298,6 +308,7 @@ class GmHub {
     await loadHealth();
     _sports = GmSports(sports, events);
     _sportsAt = DateTime.now();
+    _sportsFor = region;
     return _sports!;
   }
 
@@ -318,6 +329,7 @@ class GmHub {
   /// Hubbens kanal -> Jellyfin/Polyfin-kanalens id, via kanalnamnet.
   /// Först exakt (efter [norm]), sedan det närmaste namnet som börjar likadant.
   Future<String?> jellyfinChannelId(GmChannelRef ref) async {
+    if (ref.country != 'SE') return null;
     var map = _channelIds;
     if (map == null || map.isEmpty) {
       final client = GetIt.instance<MediaServerClient>();
@@ -417,7 +429,7 @@ class GmHub {
     }
     try {
       final res = await gmHttp
-          .get(Uri.parse('${await base()}/out/lineup.json'))
+          .get(Uri.parse('${await base()}/out/lineup.json?region=SE'))
           .timeout(const Duration(seconds: 15));
       if (!GmAuth.check(res) || res.statusCode != 200) return cached ?? const {};
       final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;

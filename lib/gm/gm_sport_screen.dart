@@ -15,6 +15,8 @@ import '../ui/navigation/destinations.dart';
 import '../ui/widgets/bounded_network_image.dart';
 import 'gm_catchup_screen.dart';
 import 'gm_hub.dart';
+import 'gm_region.dart';
+import 'gm_region_player.dart';
 import 'gm_ui.dart';
 
 const _weekdays = ['måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag', 'söndag'];
@@ -70,6 +72,7 @@ class _GmSportScreenState extends State<GmSportScreen> {
   @override
   void initState() {
     super.initState();
+    GmRegion.changed.addListener(_regionChanged);
     _load();
     _tick = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
@@ -79,10 +82,13 @@ class _GmSportScreenState extends State<GmSportScreen> {
 
   @override
   void dispose() {
+    GmRegion.changed.removeListener(_regionChanged);
     _tick?.cancel();
     _reload?.cancel();
     super.dispose();
   }
+
+  void _regionChanged() => _load(force: true);
 
   Future<void> _load({bool force = false}) async {
     try {
@@ -91,6 +97,7 @@ class _GmSportScreenState extends State<GmSportScreen> {
       if (mounted) {
         setState(() {
           _data = d;
+          if (!_sports.contains(_sport)) _sport = 'Alla';
           _error = null;
         });
       }
@@ -102,12 +109,17 @@ class _GmSportScreenState extends State<GmSportScreen> {
   List<GmSportEvent> get _events {
     final d = _data;
     if (d == null) return const [];
+    final league = _leagues.where((l) => l.name == _sport).firstOrNull;
     return d.events.where((e) {
       if (widget.ppvOnly && !e.ppv) return false;
+      if (league != null) return league.has(e);
       if (_sport != 'Alla' && e.sport != _sport) return false;
       return true;
     }).toList();
   }
+
+  /// Spanska ligor som egna val (inte på PPV-sidan).
+  List<GmLeague> get _leagues => widget.ppvOnly ? const [] : GmRegion.leagues;
 
   List<String> get _sports {
     final d = _data;
@@ -116,7 +128,7 @@ class _GmSportScreenState extends State<GmSportScreen> {
       for (final e in d.events)
         if (!widget.ppvOnly || e.ppv) e.sport,
     };
-    return ['Alla', ...d.sports.where(present.contains)];
+    return ['Alla', for (final l in _leagues) l.name, ...d.sports.where(present.contains)];
   }
 
   List<_Section> _sections(DateTime now) {
@@ -176,6 +188,9 @@ class _GmSportScreenState extends State<GmSportScreen> {
   }
 
   Future<void> _playRef(GmChannelRef ref) async {
+    if (ref.country != 'SE') {
+      return GmRegionPlayer.open(context, region: ref.country, token: ref.token, name: ref.name);
+    }
     final messenger = ScaffoldMessenger.of(context);
     try {
       final id = await GmHub.instance.jellyfinChannelId(ref);
@@ -263,7 +278,7 @@ class _GmSportScreenState extends State<GmSportScreen> {
                           height: 30,
                           child: BoundedNetworkImage(imageUrl: chans[i].logo, fit: BoxFit.contain, maxWidth: 120),
                         ),
-                  title: Text(chans[i].name, style: const TextStyle(color: Colors.white, fontSize: 16)),
+                  title: Text('${chans[i].name}${GmRegion.badge(e) == null ? '' : ' · ${chans[i].country}'}', style: const TextStyle(color: Colors.white, fontSize: 16)),
                   subtitle: Text(_statusText(chans[i]), style: const TextStyle(color: gmMuted, fontSize: 12)),
                   trailing: chans[i].logo.isEmpty ? null : _statusIcon(chans[i]),
                   onTap: () => Navigator.of(ctx).pop(chans[i]),
@@ -448,7 +463,11 @@ class _GmSportScreenState extends State<GmSportScreen> {
                         ? Align(
                             alignment: Alignment.bottomLeft,
                             child: Text(
-                              widget.ppvOnly ? 'Inga PPV-event just nu.' : 'Ingen sport just nu.',
+                              widget.ppvOnly
+                                  ? 'Inga PPV-event just nu.'
+                                  : _sport == 'Alla'
+                                      ? 'Ingen sport just nu.'
+                                      : 'Inga sändningar i $_sport de närmaste dagarna.',
                               style: const TextStyle(color: gmMuted, fontSize: 22),
                             ),
                           )
@@ -647,6 +666,8 @@ class _EventCard extends StatelessWidget {
                                     color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
                           ),
                         ),
+                      if (GmRegion.badge(e) case final String land)
+                        Positioned(top: 8, right: 8, child: GmTag(land, color: const Color(0xCC06101A))),
                       if (state == GmEventState.live)
                         Positioned(
                           left: 0,

@@ -14,6 +14,8 @@ import '../ui/navigation/destinations.dart';
 import '../ui/widgets/bounded_network_image.dart';
 import 'gm_hub.dart';
 import 'gm_login_screen.dart';
+import 'gm_region.dart';
+import 'gm_region_player.dart';
 
 const _bg = Color(0xFF06101A);
 const _card = Color(0xE61E4868);
@@ -28,7 +30,11 @@ class _Channel {
   final String number;
   final String? logoTag;
   final String group;
-  _Channel(this.id, this.name, this.number, this.logoTag, this.group);
+
+  /// Kanal som spelas direkt från hubben (Spanien), med egen logga.
+  final String? token;
+  final String logo;
+  _Channel(this.id, this.name, this.number, this.logoTag, this.group, {this.token, this.logo = ''});
 
   int get sortNumber => int.tryParse(number.split('.').first) ?? 1 << 30;
 }
@@ -48,6 +54,24 @@ class _Program {
   final bool isSeries;
   final int? year;
 
+  /// Bildens adress för program som kommer från hubben.
+  final String image;
+
+  _Program.hub(this.channelId, GmHubProgram p)
+    : id = '$channelId ${p.start.millisecondsSinceEpoch}',
+      name = p.title,
+      episodeTitle = null,
+      start = p.start,
+      end = p.end,
+      overview = p.desc.isEmpty ? null : p.desc,
+      genres = const [],
+      imageTag = null,
+      season = null,
+      episode = null,
+      isSeries = false,
+      year = null,
+      image = p.image;
+
   _Program.fromJson(Map<String, dynamic> j)
     : id = j['Id']?.toString() ?? '',
       channelId = j['ChannelId']?.toString() ?? '',
@@ -61,7 +85,8 @@ class _Program {
       season = (j['ParentIndexNumber'] as num?)?.toInt(),
       episode = (j['IndexNumber'] as num?)?.toInt(),
       isSeries = j['IsSeries'] == true,
-      year = (j['ProductionYear'] as num?)?.toInt();
+      year = (j['ProductionYear'] as num?)?.toInt(),
+      image = '';
 
   bool isOnAt(DateTime t) => !t.isBefore(start) && t.isBefore(end);
 
@@ -99,6 +124,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
   @override
   void initState() {
     super.initState();
+    GmRegion.changed.addListener(_regionChanged);
     _load();
     _tick = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
@@ -107,12 +133,52 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
 
   @override
   void dispose() {
+    GmRegion.changed.removeListener(_regionChanged);
     _tick?.cancel();
     super.dispose();
   }
 
+  String? _region;
+
+  /// Ny region, flik eller kanallista: läs om kanalerna.
+  void _regionChanged() {
+    if (!mounted) return;
+    setState(() {
+      if (_region != GmRegion.current) {
+        _channels = const [];
+        _groups = const ['Alla'];
+        _group = 'Alla';
+        _focusedChannelId = null;
+      }
+      _error = null;
+    });
+    _load();
+  }
+
+  /// En region som inte finns i Polyfin: kanaler och tablå från hubben.
+  Future<void> _loadHub(String region) async {
+    final all = await GmRegion.channels(region);
+    if (!mounted || region != GmRegion.current) return;
+    setState(() {
+      _region = region;
+      _channels = [
+        for (final c in all)
+          _Channel('gm:${c.token}', c.name, '${c.number}', null, c.group, token: c.token, logo: c.logo),
+      ];
+      for (final c in all) {
+        _programs['gm:${c.token}'] = [for (final p in c.programs) _Program.hub('gm:${c.token}', p)];
+      }
+      _groups = ['Alla', ...{for (final c in all) c.group}];
+      if (!_groups.contains(_group)) _group = 'Alla';
+      _loading = false;
+    });
+  }
+
   Future<void> _load() async {
+    await GmRegion.ready();
+    final region = GmRegion.current;
     try {
+      if (region != 'SE') return await _loadHub(region);
       final groupsFuture = GmHub.enabled
           ? GmHub.instance.groupsByName()
           : Future.value(const <String, String>{});
@@ -145,15 +211,17 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
         ...GmHub.instance.groupOrder.where(present.contains),
         ...present.where((g) => !GmHub.instance.groupOrder.contains(g)),
       ];
-      if (!mounted) return;
+      if (!mounted || region != GmRegion.current) return;
       setState(() {
+        _region = region;
         _channels = channels;
         _groups = ['Alla', ...ordered];
+        if (!_groups.contains(_group)) _group = 'Alla';
         _loading = false;
       });
       await _loadPrograms(after: 59);
     } catch (e) {
-      if (mounted) {
+      if (mounted && region == GmRegion.current) {
         setState(() {
           _error = e;
           _loading = false;
@@ -176,7 +244,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
     final to = (center + after + 1).clamp(0, visible.length);
     final ids = [
       for (final c in visible.sublist(from, to))
-        if (!_programs.containsKey(c.id) && !_fetching.contains(c.id)) c.id,
+        if (c.token == null && !_programs.containsKey(c.id) && !_fetching.contains(c.id)) c.id,
     ];
     if (ids.isEmpty) return;
     _fetching.addAll(ids);
@@ -227,15 +295,25 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
   }
 
   String? _programImage(_Program? p, {int maxWidth = 1280}) {
+    if (p != null && p.image.isNotEmpty) return p.image;
     if (p == null || p.imageTag == null) return null;
     return _client.imageApi.getPrimaryImageUrl(p.id, maxWidth: maxWidth, tag: p.imageTag);
   }
 
-  String? _channelLogo(_Channel c) => c.logoTag == null
+  String? _channelLogo(_Channel c) => c.logo.isNotEmpty
+      ? c.logo
+      : c.logoTag == null
       ? null
       : _client.imageApi.getPrimaryImageUrl(c.id, maxHeight: 120, tag: c.logoTag);
 
-  void _play(_Channel c) => context.push(Destinations.liveTvChannel(c.id));
+  void _play(_Channel c) {
+    final token = c.token;
+    if (token != null) {
+      unawaited(GmRegionPlayer.open(context, region: GmRegion.current, token: token, name: c.name));
+    } else {
+      context.push(Destinations.liveTvChannel(c.id));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -261,7 +339,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
     final heroImage = _programImage(heroProgram);
     final popular = <(_Channel, _Program)>[
       for (final c in visible.take(60))
-        if (_nowOn(c.id, now) case final p? when p.imageTag != null) (c, p),
+        if (_nowOn(c.id, now) case final p? when p.imageTag != null || p.image.isNotEmpty) (c, p),
     ].take(15).toList();
 
     return Scaffold(
@@ -320,6 +398,22 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                         child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          // "Båda": flikarna Sverige och Spanien först i raden
+                          if (GmRegion.tabs.isNotEmpty) ...[
+                            for (final code in GmRegion.tabs) ...[
+                              _Pill(
+                                label: GmRegion.name(code),
+                                selected: code == GmRegion.current,
+                                onPressed: () => GmRegion.pickTab(code),
+                              ),
+                              const SizedBox(width: 4),
+                            ],
+                            Container(
+                                width: 1,
+                                height: 22,
+                                margin: const EdgeInsets.symmetric(horizontal: 10),
+                                color: const Color(0x55FFFFFF)),
+                          ],
                           for (final g in _groups) ...[
                             _Pill(
                               label: g,
@@ -367,6 +461,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                     padding: EdgeInsets.fromLTRB(_pad(context), 0, 0, 32),
                     children: [
                       _SnapRow(
+                        key: ValueKey('kanaler-$_region'),
                         height: (w) => w * 0.62 + 16,
                         perView: _narrow(context) ? 2.5 : 6.5,
                         gap: 12,
@@ -397,6 +492,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                             style: TextStyle(color: _muted, fontSize: 24, fontWeight: FontWeight.w500)),
                         const SizedBox(height: 10),
                         _SnapRow(
+                          key: ValueKey('populart-$_region'),
                           height: (w) => w * 9 / 16 + 62,
                           perView: _narrow(context) ? 1.5 : 4.5,
                           gap: 16,
@@ -885,6 +981,7 @@ class _SnapRow extends StatefulWidget {
   final Widget Function(int index, double width, VoidCallback onFocused) itemBuilder;
 
   const _SnapRow({
+    super.key,
     required this.height,
     required this.perView,
     required this.gap,

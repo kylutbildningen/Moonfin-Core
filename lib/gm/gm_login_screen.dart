@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../util/platform_detection.dart';
 import 'gm_auth.dart';
+import 'gm_region.dart';
 import 'gm_ui.dart';
 
 const _hint = Color(0xFF9FB3C3);
@@ -68,6 +69,7 @@ class _GmGateState extends State<GmGate> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     GmAuth.state.addListener(_changed);
+    GmListSignal.start();
     unawaited(GmAuth.init());
     if (GmAuth.signedIn) unawaited(GmAuth.refresh());
     _timer = Timer.periodic(const Duration(minutes: 15), (_) => unawaited(GmAuth.refresh()));
@@ -78,6 +80,7 @@ class _GmGateState extends State<GmGate> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     GmAuth.state.removeListener(_changed);
     _timer?.cancel();
+    GmListSignal.stop();
     super.dispose();
   }
 
@@ -363,12 +366,19 @@ class GmAccountScreen extends StatefulWidget {
 
 class _GmAccountScreenState extends State<GmAccountScreen> {
   bool _sure = false;
+  bool _regionFailed = false;
 
   @override
   void initState() {
     super.initState();
     GmAuth.info.addListener(_changed);
     unawaited(GmAuth.refresh());
+    unawaited(GmRegion.loadProfiles());
+  }
+
+  Future<void> _nextRegion() async {
+    final ok = await GmRegion.nextRegion();
+    if (mounted) setState(() => _regionFailed = !ok);
   }
 
   @override
@@ -429,6 +439,11 @@ class _GmAccountScreenState extends State<GmAccountScreen> {
                   _row('Konto', GmAuth.account),
                   if (GmAuth.list.isNotEmpty) _row('Lista', GmAuth.list),
                   _row('Giltig till', until),
+                  if (GmRegion.choices.length > 1 && GmRegion.profile != null) ...[
+                    _row('Profil', GmRegion.profile!.name),
+                    _row('Region',
+                        '${GmRegion.name(GmRegion.choice)}${_regionFailed ? '  (gick inte att ändra)' : ''}'),
+                  ],
                 ]),
               ),
               const SizedBox(height: 12),
@@ -438,6 +453,11 @@ class _GmAccountScreenState extends State<GmAccountScreen> {
               const SizedBox(height: 22),
               Wrap(spacing: 14, runSpacing: 10, children: [
                 _Button('Tillbaka', () => Navigator.of(context).maybePop(), autofocus: true),
+                if (GmRegion.choices.length > 1 && GmRegion.profile != null) ...[
+                  if (!GmRegion.profile!.kids) _Button('Byt region', () => unawaited(_nextRegion())),
+                  if (GmRegion.profiles.length > 1)
+                    _Button('Byt profil', () => unawaited(GmRegion.nextProfile())),
+                ],
                 _Button(_sure ? 'Tryck igen för att logga ut' : 'Logga ut', () => unawaited(_signOut())),
               ]),
             ],

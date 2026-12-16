@@ -17,6 +17,8 @@ import '../ui/navigation/destinations.dart';
 import '../ui/widgets/bounded_network_image.dart';
 import 'gm_catchup_screen.dart';
 import 'gm_hub.dart';
+import 'gm_region.dart';
+import 'gm_region_player.dart';
 
 const _bg = Color(0xFF06101A);
 const _muted = Color(0xFFB9C9D6);
@@ -39,7 +41,10 @@ class _Channel {
   final String? logoTag;
   final String group;
   final int catchupDays;
-  _Channel(this.id, this.name, this.number, this.logoTag, this.group, this.catchupDays);
+
+  /// Kanal som spelas direkt från hubben (Spanien), med egen logga och tablå.
+  final GmHubChannel? hub;
+  _Channel(this.id, this.name, this.number, this.logoTag, this.group, this.catchupDays, {this.hub});
 
   int get sortNumber => int.tryParse(number.split('.').first) ?? 1 << 30;
 }
@@ -58,8 +63,16 @@ class _Program {
   final int? episode;
   final Set<String> cats;
 
+  /// Bildens adress för program som kommer från hubben.
+  final String image;
+
   _Program._(this.id, this.channelId, this.name, this.episodeTitle, this.start, this.end,
-      this.overview, this.genres, this.imageTag, this.season, this.episode, this.cats);
+      this.overview, this.genres, this.imageTag, this.season, this.episode, this.cats, {this.image = ''});
+
+  factory _Program.hub(String channelId, GmHubProgram p) => _Program._(
+      '$channelId ${p.start.millisecondsSinceEpoch}', channelId, p.title, null, p.start, p.end,
+      p.desc.isEmpty ? null : p.desc, const [], null, null, null, _categories(const {}, const [], p.title),
+      image: p.image);
 
   factory _Program.fromJson(Map<String, dynamic> j) {
     final genres = [for (final g in (j['Genres'] as List? ?? const [])) g.toString()];
@@ -176,6 +189,7 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
     final now = DateTime.now();
     _day = DateTime(now.year, now.month, now.day);
     _viewStart = _snap(now.subtract(const Duration(minutes: 30)));
+    GmRegion.changed.addListener(_regionChanged);
     _load();
     _tick = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
@@ -184,6 +198,7 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
 
   @override
   void dispose() {
+    GmRegion.changed.removeListener(_regionChanged);
     _tick?.cancel();
     _vScroll.dispose();
     _liveNode.dispose();
@@ -194,8 +209,46 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
 
   DateTime get _dayEnd => _day.add(const Duration(days: 1));
 
+  String? _region;
+
+  /// Ny region, flik eller kanallista: läs om kanalerna.
+  void _regionChanged() {
+    if (!mounted) return;
+    setState(() {
+      if (_region != GmRegion.current) {
+        _channels = const [];
+        _groups = const ['Alla'];
+        _group = 'Alla';
+        _focused = null;
+      }
+      _error = null;
+      _programs.clear();
+      _batchesLoading.clear();
+    });
+    if (_vScroll.hasClients) _vScroll.jumpTo(0);
+    _load();
+  }
+
+  /// En region som inte finns i Polyfin: kanaler och tablå från hubben.
+  Future<void> _loadHub(String region) async {
+    final all = await GmRegion.channels(region);
+    if (!mounted || region != GmRegion.current) return;
+    setState(() {
+      _region = region;
+      _channels = [
+        for (final c in all) _Channel('gm:${c.token}', c.name, '${c.number}', null, c.group, 0, hub: c),
+      ];
+      _groups = ['Alla', ...{for (final c in all) c.group}];
+      if (!_groups.contains(_group)) _group = 'Alla';
+      _loading = false;
+    });
+  }
+
   Future<void> _load() async {
+    await GmRegion.ready();
+    final region = GmRegion.current;
     try {
+      if (region != 'SE') return await _loadHub(region);
       final groupsFuture = GmHub.enabled
           ? GmHub.instance.groupsByName()
           : Future.value(const <String, String>{});
@@ -231,14 +284,16 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
         ...GmHub.instance.groupOrder.where(present.contains),
         ...present.where((g) => !GmHub.instance.groupOrder.contains(g)),
       ];
-      if (!mounted) return;
+      if (!mounted || region != GmRegion.current) return;
       setState(() {
+        _region = region;
         _channels = channels;
         _groups = ['Alla', ...ordered];
+        if (!_groups.contains(_group)) _group = 'Alla';
         _loading = false;
       });
     } catch (e) {
-      if (mounted) {
+      if (mounted && region == GmRegion.current) {
         setState(() {
           _error = e;
           _loading = false;
@@ -256,6 +311,17 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
     if (_batchesLoading.contains(batch)) return;
     _batchesLoading.add(batch);
     final channels = _visible;
+    if (channels[index].hub != null) {
+      final from = _day.subtract(const Duration(hours: 3));
+      final to = _day.add(const Duration(hours: 27));
+      for (final c in channels) {
+        _programs[c.id] = [
+          for (final p in c.hub!.programs)
+            if (p.end.isAfter(from) && p.start.isBefore(to)) _Program.hub(c.id, p),
+        ];
+      }
+      return;
+    }
     final ids = [
       for (final c in channels.skip(batch * 30).take(30))
         if (!_programs.containsKey(c.id)) c.id,
@@ -371,10 +437,15 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
   void _openProgram(_Channel c, _Program p) {
     final now = DateTime.now();
     if (p.isOnAt(now)) {
+      final hub = c.hub;
+      if (hub != null) {
+        unawaited(GmRegionPlayer.open(context, region: GmRegion.current, token: hub.token, name: hub.name));
+        return;
+      }
       context.push(Destinations.liveTvChannel(c.id));
       return;
     }
-    if (p.isPastAt(now)) {
+    if (p.isPastAt(now) && c.hub == null) {
       final url = GmHub.instance.catchupUrl(c.name, p.start, p.end);
       if (url != null) {
         GmCatchupScreen.open(context,
@@ -390,7 +461,9 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
       ..showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  String? _logo(_Channel c) => c.logoTag == null
+  String? _logo(_Channel c) => c.hub != null
+      ? (c.hub!.logo.isEmpty ? null : c.hub!.logo)
+      : c.logoTag == null
       ? null
       : _client.imageApi.getPrimaryImageUrl(c.id, maxHeight: 80, tag: c.logoTag);
 
@@ -433,6 +506,18 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   children: [
+                    // "Båda": flikarna Sverige och Spanien först i raden
+                    if (GmRegion.tabs.isNotEmpty) ...[
+                      for (final code in GmRegion.tabs) ...[
+                        _Button(
+                          label: GmRegion.name(code),
+                          selected: code == GmRegion.current,
+                          onPressed: () => GmRegion.pickTab(code),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      const _Divider(),
+                    ],
                     _Button(label: _dayLabel(_day, today), icon: Icons.calendar_today, onPressed: _pickDay),
                     const SizedBox(width: 4),
                     _Button(label: 'Hoppa till Live', icon: Icons.live_tv, onPressed: _jumpToLive),
@@ -522,7 +607,9 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
                   program: _focused,
                   channel: focusedChannel,
                   now: now,
-                  imageUrl: _focused?.imageTag == null
+                  imageUrl: _focused != null && _focused!.image.isNotEmpty
+                      ? _focused!.image
+                      : _focused?.imageTag == null
                       ? null
                       : _client.imageApi
                           .getPrimaryImageUrl(_focused!.id, maxWidth: 480, tag: _focused!.imageTag),
@@ -685,7 +772,8 @@ class _GuideRow extends StatelessWidget {
                             now: now,
                             autofocus: autofocusLive && p.isOnAt(now),
                             dimmed: category != 'Alla' && !p.cats.contains(category),
-                            catchup: channel.catchupDays > 0 &&
+                            catchup: channel.hub == null &&
+                                channel.catchupDays > 0 &&
                                 p.isPastAt(now) &&
                                 GmHub.instance.catchupUrl(channel.name, p.start, p.end) != null,
                             onFocus: () => onFocus(p),
