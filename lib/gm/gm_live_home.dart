@@ -16,6 +16,7 @@ import 'gm_hub.dart';
 import 'gm_login_screen.dart';
 import 'gm_region.dart';
 import 'gm_region_player.dart';
+import 'gm_stable_list.dart';
 
 const _bg = Color(0xFF06101A);
 const _card = Color(0xE61E4868);
@@ -223,7 +224,8 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
     } catch (e) {
       if (mounted && region == GmRegion.current) {
         setState(() {
-          _error = e;
+          // Det som redan visas får stå kvar om en omläsning misslyckas.
+          if (_channels.isEmpty) _error = e;
           _loading = false;
         });
       }
@@ -317,6 +319,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final onTop = gmOnTop(context);
     if (_loading) {
       return const Scaffold(backgroundColor: _bg, body: Center(child: CircularProgressIndicator()));
     }
@@ -465,7 +468,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                         height: (w) => w * 0.62 + 16,
                         perView: _narrow(context) ? 2.5 : 6.5,
                         gap: 12,
-                        itemCount: visible.length,
+                        ids: [for (final c in visible) c.id],
                         itemBuilder: (i, width, onFocused) {
                           final c = visible[i];
                           return _ChannelCard(
@@ -476,7 +479,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                             next: _nextOn(c.id, now),
                             loaded: _programs.containsKey(c.id),
                             time: now,
-                            autofocus: i == 0,
+                            autofocus: i == 0 && onTop,
                             onFocus: () {
                               onFocused();
                               if (_focusedChannelId != c.id) setState(() => _focusedChannelId = c.id);
@@ -496,7 +499,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                           height: (w) => w * 9 / 16 + 62,
                           perView: _narrow(context) ? 1.5 : 4.5,
                           gap: 16,
-                          itemCount: popular.length,
+                          ids: [for (final (c, _) in popular) c.id],
                           itemBuilder: (i, width, onFocused) {
                             final (c, p) = popular[i];
                             return _ProgramCard(
@@ -977,7 +980,9 @@ class _SnapRow extends StatefulWidget {
   final double Function(double cardWidth) height;
   final double perView;
   final double gap;
-  final int itemCount;
+
+  /// Ett unikt id per kort: markeringen följer med när raden läses om.
+  final List<String> ids;
   final Widget Function(int index, double width, VoidCallback onFocused) itemBuilder;
 
   const _SnapRow({
@@ -985,7 +990,7 @@ class _SnapRow extends StatefulWidget {
     required this.height,
     required this.perView,
     required this.gap,
-    required this.itemCount,
+    required this.ids,
     required this.itemBuilder,
   });
 
@@ -1026,13 +1031,17 @@ class _SnapRowState extends State<_SnapRow> {
       final step = w + widget.gap;
       return SizedBox(
         height: widget.height(w),
-        child: ListView.separated(
+        child: GmStableList(
           controller: _ctrl,
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.only(left: _edge, right: 48),
-          itemCount: widget.itemCount,
-          separatorBuilder: (_, _) => SizedBox(width: widget.gap),
-          itemBuilder: (_, i) => widget.itemBuilder(i, w, () => _focus(i, step)),
+          axis: Axis.horizontal,
+          padding: EdgeInsets.only(left: _edge, right: (48 - widget.gap).clamp(0.0, 48.0)),
+          extent: step,
+          ids: widget.ids,
+          onShift: (n) => _first = (_first + n).clamp(0, widget.ids.length),
+          itemBuilder: (_, i) => Padding(
+            padding: EdgeInsets.only(right: widget.gap),
+            child: widget.itemBuilder(i, w, () => _focus(i, step)),
+          ),
         ),
       );
     },

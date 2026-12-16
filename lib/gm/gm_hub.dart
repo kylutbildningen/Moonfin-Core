@@ -226,6 +226,12 @@ class GmHub {
     return '$_origin$url${uri.hasQuery ? '?${uri.query}' : ''}';
   }
 
+  /// Kanallistan har ändrats: hämta om vid nästa fråga, men behåll det gamla så länge.
+  void markStale() {
+    if (_lineupAt != null) _lineupAt = DateTime(2000);
+    if (_sportsAt != null) _sportsAt = DateTime(2000);
+  }
+
   /// Glömmer allt som hämtats, när enheten loggas ut.
   void reset() {
     _sports = null;

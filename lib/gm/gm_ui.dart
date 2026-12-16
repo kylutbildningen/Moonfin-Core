@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'gm_stable_list.dart';
 
 const gmBg = Color(0xFF06101A);
 const gmMuted = Color(0xFFB9C9D6);
@@ -144,7 +145,9 @@ class GmSnapRow extends StatefulWidget {
   final double Function(double cardWidth) height;
   final double perView;
   final double gap;
-  final int itemCount;
+
+  /// Ett unikt id per kort: markeringen följer med när raden läses om.
+  final List<String> ids;
   final Widget Function(int index, double width, VoidCallback onFocused) itemBuilder;
 
   const GmSnapRow({
@@ -152,7 +155,7 @@ class GmSnapRow extends StatefulWidget {
     required this.height,
     required this.perView,
     required this.gap,
-    required this.itemCount,
+    required this.ids,
     required this.itemBuilder,
   });
 
@@ -192,13 +195,17 @@ class _GmSnapRowState extends State<GmSnapRow> {
       final step = w + widget.gap;
       return SizedBox(
         height: widget.height(w),
-        child: ListView.separated(
+        child: GmStableList(
           controller: _ctrl,
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.only(left: _edge, right: 48),
-          itemCount: widget.itemCount,
-          separatorBuilder: (_, _) => SizedBox(width: widget.gap),
-          itemBuilder: (_, i) => widget.itemBuilder(i, w, () => _focus(i, step)),
+          axis: Axis.horizontal,
+          padding: EdgeInsets.only(left: _edge, right: (48 - widget.gap).clamp(0.0, 48.0)),
+          extent: step,
+          ids: widget.ids,
+          onShift: (n) => _first = (_first + n).clamp(0, widget.ids.length),
+          itemBuilder: (_, i) => Padding(
+            padding: EdgeInsets.only(right: widget.gap),
+            child: widget.itemBuilder(i, w, () => _focus(i, step)),
+          ),
         ),
       );
     },

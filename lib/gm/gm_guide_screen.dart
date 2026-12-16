@@ -19,6 +19,7 @@ import 'gm_catchup_screen.dart';
 import 'gm_hub.dart';
 import 'gm_region.dart';
 import 'gm_region_player.dart';
+import 'gm_stable_list.dart';
 
 const _bg = Color(0xFF06101A);
 const _muted = Color(0xFFB9C9D6);
@@ -179,6 +180,9 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
   _Program? _focused;
   String? _focusedChannelId;
   final _liveNode = FocusNode(debugLabel: 'gm-guide-live');
+
+  /// Kanalen som [_liveNode] hör till, även när listan ändras.
+  String? _liveId;
   bool _loading = true;
   Object? _error;
   Timer? _tick;
@@ -220,12 +224,12 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
         _groups = const ['Alla'];
         _group = 'Alla';
         _focused = null;
+        _programs.clear();
+        _batchesLoading.clear();
+        if (_vScroll.hasClients) _vScroll.jumpTo(0);
       }
       _error = null;
-      _programs.clear();
-      _batchesLoading.clear();
     });
-    if (_vScroll.hasClients) _vScroll.jumpTo(0);
     _load();
   }
 
@@ -235,6 +239,8 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
     if (!mounted || region != GmRegion.current) return;
     setState(() {
       _region = region;
+      _programs.clear();
+      _batchesLoading.clear();
       _channels = [
         for (final c in all) _Channel('gm:${c.token}', c.name, '${c.number}', null, c.group, 0, hub: c),
       ];
@@ -287,6 +293,7 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
       if (!mounted || region != GmRegion.current) return;
       setState(() {
         _region = region;
+        _batchesLoading.clear(); // omgångarna räknas från platsen i listan
         _channels = channels;
         _groups = ['Alla', ...ordered];
         if (!_groups.contains(_group)) _group = 'Alla';
@@ -295,7 +302,7 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
     } catch (e) {
       if (mounted && region == GmRegion.current) {
         setState(() {
-          _error = e;
+          if (_channels.isEmpty) _error = e;
           _loading = false;
         });
       }
@@ -376,7 +383,10 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     if (_day != today) _setDay(today);
-    setState(() => _viewStart = _snap(now.subtract(const Duration(minutes: 30))));
+    setState(() {
+      _viewStart = _snap(now.subtract(const Duration(minutes: 30)));
+      _liveId = _visible.firstOrNull?.id;
+    });
     if (_vScroll.hasClients) _vScroll.jumpTo(0);
     // Två bildrutor: först byggs raderna om, sedan finns noden att fokusera.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -469,6 +479,7 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final onTop = gmOnTop(context);
     if (_loading) {
       return const Scaffold(backgroundColor: _bg, body: Center(child: CircularProgressIndicator()));
     }
@@ -560,10 +571,10 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
                             _TimeHeader(viewStart: _viewStart, ppm: ppm, width: gridW),
                             const SizedBox(height: 4),
                             Expanded(
-                              child: ListView.builder(
+                              child: GmStableList(
                                 controller: _vScroll,
-                                itemExtent: _rowH + 4,
-                                itemCount: visible.length,
+                                extent: _rowH + 4,
+                                ids: [for (final c in visible) c.id],
                                 itemBuilder: (context, i) {
                                   final c = visible[i];
                                   if (!_programs.containsKey(c.id)) _ensureLoaded(i);
@@ -576,8 +587,8 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
                                     gridW: gridW,
                                     now: now,
                                     category: _category,
-                                    liveNode: i == 0 && _day == today ? _liveNode : null,
-                                    autofocusLive: i == 0 && _focused == null && _day == today,
+                                    liveNode: c.id == _liveId && _day == today ? _liveNode : null,
+                                    autofocusLive: i == 0 && _focused == null && _day == today && onTop,
                                     onFocus: (p) => _onProgramFocus(c, p),
                                     onPressed: (p) => _openProgram(c, p),
                                   );
@@ -691,6 +702,7 @@ class _GuideRow extends StatelessWidget {
     final from = viewStart.subtract(const Duration(minutes: _windowMin));
     final to = viewStart.add(const Duration(minutes: _windowMin * 2));
     final list = programs;
+    final seen = <String>{};
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Row(
@@ -753,6 +765,7 @@ class _GuideRow extends StatelessWidget {
                     for (final p in list)
                       if (p.end.isAfter(from) && p.start.isBefore(to))
                         Positioned(
+                          key: seen.add(p.id) ? ValueKey(p.id) : null,
                           left: p.start.difference(viewStart).inSeconds / 60 * ppm,
                           width: (p.end.difference(p.start).inSeconds / 60 * ppm - 3).clamp(4.0, double.infinity),
                           top: 0,

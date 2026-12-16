@@ -18,6 +18,7 @@ import 'gm_hub.dart';
 import 'gm_region.dart';
 import 'gm_region_player.dart';
 import 'gm_ui.dart';
+import 'gm_stable_list.dart';
 
 const _weekdays = ['måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag', 'söndag'];
 
@@ -104,6 +105,15 @@ class _GmSportScreenState extends State<GmSportScreen> {
     } catch (e) {
       if (mounted && _data == null) setState(() => _error = e);
     }
+  }
+
+  static List<String> _ids(List<GmSportEvent> events) {
+    final seen = <String, int>{};
+    return [
+      for (final e in events)
+        if ('${e.title} ${e.start.millisecondsSinceEpoch}' case final id)
+          '$id ${seen[id] = (seen[id] ?? 0) + 1}',
+    ];
   }
 
   List<GmSportEvent> get _events {
@@ -373,6 +383,7 @@ class _GmSportScreenState extends State<GmSportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final onTop = gmOnTop(context);
     if (_data == null) {
       return Scaffold(
         backgroundColor: gmBg,
@@ -485,17 +496,18 @@ class _GmSportScreenState extends State<GmSportScreen> {
                             style: const TextStyle(color: gmMuted, fontSize: 22, fontWeight: FontWeight.w500)),
                         const SizedBox(height: 8),
                         GmSnapRow(
+                          key: ValueKey('rad-${sections[si].title}'),
                           height: (w) => w * 9 / 16 + 62,
                           perView: _narrow(context) ? 1.5 : 4.5,
                           gap: 16,
-                          itemCount: sections[si].events.length,
+                          ids: _ids(sections[si].events),
                           itemBuilder: (i, width, onFocused) {
                             final e = sections[si].events[i];
                             return _EventCard(
                               event: e,
                               width: width,
                               now: now,
-                              autofocus: si == 0 && i == 0,
+                              autofocus: si == 0 && i == 0 && onTop,
                               catchup: e.stateNow == GmEventState.past && _catchup(e) != null,
                               onFocus: () {
                                 onFocused();

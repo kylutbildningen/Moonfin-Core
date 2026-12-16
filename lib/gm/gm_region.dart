@@ -11,8 +11,10 @@
 //   direkt därifrån (gm_region_player.dart), utan arkiv.
 //
 //   Hubbens signal (/enhet/signal) gör att sidorna läses om direkt när kontots
-//   regioner eller profilen ändras, till exempel i Vesper GM. Profilen läses
-//   också om när appen kommer tillbaka i förgrunden.
+//   regioner, kanallistan (kanaler, logotyper, kategorier) eller profilen
+//   ändras, till exempel i Vesper GM. list_rev är kontots del och ett
+//   versionsnummer per lista ("5d1575a77d4f-12.3"). När appen kommer tillbaka i
+//   förgrunden frågar den direkt.
 import 'dart:async';
 import 'dart:convert';
 
@@ -117,6 +119,16 @@ class GmRegion {
   static void reload() {
     _channels.clear();
     GmHub.instance.reset();
+    changed.value++;
+  }
+
+  /// Kanallistan har en ny version: sidorna läser om, det gamla visas under tiden.
+  static void listChanged() {
+    final old = DateTime(2000);
+    for (final k in _channels.keys.toList()) {
+      _channels[k] = (old, _channels[k]!.$2);
+    }
+    GmHub.instance.markStale();
     changed.value++;
   }
 
@@ -299,7 +311,7 @@ class GmListSignal {
   static bool _running = false;
   static String _rev = '';
   static String _profileRev = '';
-  static Completer<void>? _pause;
+  static Completer<void> _woken = Completer<void>();
 
   static void start() {
     _users++;
@@ -308,8 +320,7 @@ class GmListSignal {
   }
 
   static void _wake() {
-    final p = _pause;
-    if (p != null && !p.isCompleted) p.complete();
+    if (!_woken.isCompleted) _woken.complete();
   }
 
   /// Appen är tillbaka i förgrunden.
@@ -323,13 +334,20 @@ class GmListSignal {
   static Future<void> _run() async {
     _running = true;
     while (_users > 0) {
+      if (_woken.isCompleted) _woken = Completer<void>();
+      final woken = _woken.future;
       var wait = const Duration(seconds: 20);
       final life = WidgetsBinding.instance.lifecycleState;
       if (GmHub.enabled && GmAuth.signedIn && (life == null || life == AppLifecycleState.resumed)) {
         try {
-          final res = await gmHttp
-              .get(Uri.parse('${await GmHub.base()}/enhet/signal?rev=$_rev&profil=$_profileRev'))
-              .timeout(const Duration(seconds: 70));
+          // En väntan som legat i bakgrunden kan vara död: _wake() överger den.
+          final res = await Future.any<http.Response?>([
+            gmHttp
+                .get(Uri.parse('${await GmHub.base()}/enhet/signal?rev=$_rev&profil=$_profileRev'))
+                .timeout(const Duration(seconds: 70)),
+            woken.then((_) => null),
+          ]);
+          if (res == null) continue;
           if (GmAuth.check(res) && res.statusCode == 200) {
             wait = const Duration(seconds: 1);
             final j = jsonDecode(res.body) as Map;
@@ -344,13 +362,17 @@ class GmListSignal {
             }
             final rev = j['list_rev'] as String? ?? '';
             if (rev.isNotEmpty && rev != _rev) {
-              final first = _rev.isEmpty;
+              final before = _rev;
               _rev = rev;
-              if (!first) {
-                await GmAuth.refresh();
-                await GmRegion.loadProfiles();
-                GmRegion.reload();
-                debugPrint('GM: kontots listor har ändrats, kanalerna läses om');
+              if (before.isNotEmpty) {
+                if (before.split('-').first != rev.split('-').first) {
+                  await GmAuth.refresh();
+                  await GmRegion.loadProfiles();
+                  GmRegion.reload();
+                } else {
+                  GmRegion.listChanged();
+                }
+                debugPrint('GM: kanallistan är version $rev, kanalerna läses om');
               }
             }
           }
@@ -359,8 +381,7 @@ class GmListSignal {
         }
       }
       if (_users <= 0) break;
-      final pause = _pause = Completer<void>();
-      await pause.future.timeout(wait, onTimeout: () {});
+      await woken.timeout(wait, onTimeout: () {});
     }
     _running = false;
   }
