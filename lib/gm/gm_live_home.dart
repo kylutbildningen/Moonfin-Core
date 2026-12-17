@@ -45,6 +45,8 @@ class _Channel {
   bool isOffAir(DateTime t) =>
       token != null ? GmHub.offAirAt(offAir, t) : GmHub.instance.isOffAir(name, t);
 
+  bool get isPpv => group == 'PPV' || GmHub.instance.isPpv(name);
+
   int get sortNumber => int.tryParse(number.split('.').first) ?? 1 << 30;
 }
 
@@ -578,7 +580,7 @@ class _Hero extends StatelessWidget {
           Row(
             children: [
               Text(
-                p == null ? (loaded ? 'Ingen tablå just nu' : '') : '${channel.name}   ${_hhmm(p.start)}–${_hhmm(p.end)}',
+                p == null ? (loaded ? (channel.isPpv ? 'Ingen sändning' : 'Ingen tablå just nu') : '') : '${channel.name}   ${_hhmm(p.start)}–${_hhmm(p.end)}',
                 style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600),
               ),
               if (p != null) ...[
@@ -784,7 +786,7 @@ class _ChannelCard extends StatelessWidget {
                 ),
               ),
               Text(
-                n != null ? '${_hhmm(n.start)} ${gmStripLive(n.name)}' : (loaded ? 'Ingen tablå' : ''),
+                n != null ? '${_hhmm(n.start)} ${gmStripLive(n.name)}' : (loaded ? GmHub.emptyText(ppv: channel.isPpv) : ''),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: Colors.white, fontSize: 10),
@@ -798,7 +800,8 @@ class _ChannelCard extends StatelessWidget {
                       child: LinearProgressIndicator(
                         value: n?.progressAt(time) ?? 0,
                         minHeight: 2.5,
-                        backgroundColor: Colors.white24,
+                        // PPV utan sändning: ingen rad, men höjden finns kvar så korten ligger i linje
+                        backgroundColor: n == null && channel.isPpv ? Colors.transparent : Colors.white24,
                         color: _accent,
                       ),
                     ),
@@ -944,7 +947,7 @@ class _ProgramCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     p == null
-                        ? 'Ingen tablå'
+                        ? GmHub.emptyText(ppv: channel.isPpv)
                         : '${_hhmm(p.start)}–${_hhmm(p.end)} · ${_left(p, now, long: true)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

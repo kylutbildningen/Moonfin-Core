@@ -735,6 +735,7 @@ class _GuideRow extends StatelessWidget {
     final to = viewStart.add(const Duration(minutes: _windowMin * 2));
     final list = programs;
     final empty = _placeholders(list ?? const [], offAir, now);
+    final emptyText = GmHub.emptyText(ppv: channel.group == 'PPV' || GmHub.instance.isPpv(channel.name));
     final seen = <String>{};
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
@@ -784,7 +785,7 @@ class _GuideRow extends StatelessWidget {
                     Positioned.fill(
                       child: _Block(
                         program: null,
-                        label: 'Ingen tablå',
+                        label: emptyText,
                         state: _BlockState.future,
                         textInset: 0,
                         now: now,
@@ -806,7 +807,7 @@ class _GuideRow extends StatelessWidget {
                           child: _Block(
                             focusNode: p.isOnAt(now) ? liveNode : null,
                             program: p,
-                            label: empty.contains(p.id) ? 'Ingen tablå' : p.name,
+                            label: empty.contains(p.id) ? emptyText : p.name,
                             showProgress: !empty.contains(p.id),
                             state: p.isPastAt(now)
                                 ? _BlockState.past
@@ -1009,7 +1010,9 @@ class _InfoPanel extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(offAir ? 'Ingen tablå' : p.name,
+              Text(offAir
+                      ? GmHub.emptyText(ppv: channel?.group == 'PPV' || GmHub.instance.isPpv(channel?.name ?? ''))
+                      : p.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700)),

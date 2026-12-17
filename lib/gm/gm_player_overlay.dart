@@ -139,7 +139,9 @@ class GmPlayerController extends ChangeNotifier {
 
   /// Programmets titel på kanalen som är vald i remsan, "Ingen tablå" för hubbens platshållare.
   String titleOf(GmProg p, DateTime now) =>
-      GmHub.isPlaceholder(GmHub.instance.offAirOf(channels[stripIndex].name), p.start, p.end, now) ? 'Ingen tablå' : p.name;
+      GmHub.isPlaceholder(GmHub.instance.offAirOf(channels[stripIndex].name), p.start, p.end, now)
+          ? GmHub.emptyText(ppv: GmHub.instance.isPpv(channels[stripIndex].name))
+          : p.name;
 
   /// Programbilden i tablån, eller kanalloggan när programmet bara har en allmän arkivbild.
   Widget picture(GmProg p, String url, int maxWidth) {
@@ -500,7 +502,9 @@ class _Banner extends StatelessWidget {
                         style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 4),
                     Text(
-                      p == null ? 'Ingen tablå' : '${_hhmm(p.start)} - ${_hhmm(p.end)} ${p.name}',
+                      p == null
+                          ? GmHub.emptyText(ppv: GmHub.instance.isPpv(ch.name))
+                          : '${_hhmm(p.start)} - ${_hhmm(p.end)} ${p.name}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
@@ -718,7 +722,9 @@ class _ChannelCard extends StatelessWidget {
                 ),
               ),
               Text(
-                p == null ? 'Ingen tablå' : '${_hhmm(p.start)} ${gmStripLive(p.name)}',
+                p == null
+                    ? GmHub.emptyText(ppv: GmHub.instance.isPpv(ch.name))
+                    : '${_hhmm(p.start)} ${gmStripLive(p.name)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: Colors.white, fontSize: 10),
@@ -732,7 +738,9 @@ class _ChannelCard extends StatelessWidget {
                       child: LinearProgressIndicator(
                         value: p?.progressAt(now) ?? 0,
                         minHeight: 2.5,
-                        backgroundColor: Colors.white24,
+                        // PPV utan sändning: ingen rad, men höjden finns kvar så korten ligger i linje
+                        backgroundColor:
+                            p == null && GmHub.instance.isPpv(ch.name) ? Colors.transparent : Colors.white24,
                         color: _accent,
                       ),
                     ),
