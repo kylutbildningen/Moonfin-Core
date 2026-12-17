@@ -9,7 +9,7 @@ const gmBg = Color(0xFF06101A);
 const gmMuted = Color(0xFFB9C9D6);
 const gmAccent = Color(0xFF4FD1C5);
 const gmChip = Color(0xD9285A7D);
-const gmChanCard = Color(0xB31C6AA8);
+const gmChanCard = Color(0xA6203448);
 
 String gmHhmm(DateTime t) =>
     '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -261,4 +261,11 @@ class _GmAutoScrollState extends State<GmAutoScroll> {
     physics: const NeverScrollableScrollPhysics(),
     child: widget.child,
   );
+}
+
+/// Titeln utan "Live:", "LIVE -", "Direkt:" först. "Live at the Apollo" är en titel och lämnas.
+String gmStripLive(String t) {
+  final m = RegExp(r'^\s*(?:live|direkt|en directo|directo)\s*(?::|\||[-–—](?=\s))\s*', caseSensitive: false)
+      .firstMatch(t);
+  return m == null || m.end >= t.length ? t : t.substring(m.end);
 }

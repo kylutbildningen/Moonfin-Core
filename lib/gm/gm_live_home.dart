@@ -12,6 +12,7 @@ import 'package:server_core/server_core.dart';
 
 import '../ui/navigation/destinations.dart';
 import '../ui/widgets/bounded_network_image.dart';
+import 'gm_ui.dart';
 import 'gm_hub.dart';
 import 'gm_login_screen.dart';
 import 'gm_region.dart';
@@ -23,7 +24,6 @@ const _card = Color(0xE61E4868);
 const _muted = Color(0xFFB9C9D6);
 const _accent = Color(0xFF4FD1C5);
 const _chip = Color(0xD9285A7D);
-const _chanCard = Color(0xB31C6AA8);
 
 class _Channel {
   final String id;
@@ -564,7 +564,7 @@ class _Hero extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
           Text(
-            _stripLive(p?.name ?? channel.name),
+            gmStripLive(p?.name ?? channel.name),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(color: _accent, fontSize: 38, fontWeight: FontWeight.w700),
@@ -743,7 +743,7 @@ class _ChannelCard extends StatelessWidget {
           margin: const EdgeInsets.symmetric(vertical: 8),
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
           decoration: BoxDecoration(
-            color: _chanCard,
+            color: gmChanCard,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: focused ? Colors.white : Colors.transparent, width: 3),
           ),
@@ -756,8 +756,9 @@ class _ChannelCard extends StatelessWidget {
                     Positioned.fill(
                       child: Center(
                         child: logoUrl != null
-                            ? FractionallySizedBox(
-                                heightFactor: 0.9,
+                            ? SizedBox(
+                                // Hubbens duk är 3:1 med 2 % marginal: loggan blir högst 35 % av kortet
+                                height: width * 0.62 * 0.36,
                                 child: BoundedNetworkImage(
                                     imageUrl: logoUrl!, fit: BoxFit.contain, maxWidth: 240),
                               )
@@ -772,16 +773,16 @@ class _ChannelCard extends StatelessWidget {
                       top: 0,
                       right: 0,
                       child: Text(channel.number,
-                          style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w500)),
+                          style: const TextStyle(color: Colors.white70, fontSize: 8)),
                     ),
                   ],
                 ),
               ),
               Text(
-                n != null ? '${_hhmm(n.start)} ${_stripLive(n.name)}' : (loaded ? 'Ingen tablå' : ''),
+                n != null ? '${_hhmm(n.start)} ${gmStripLive(n.name)}' : (loaded ? 'Ingen tablå' : ''),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w500),
+                style: const TextStyle(color: Colors.white, fontSize: 10),
               ),
               const SizedBox(height: 4),
               Row(
@@ -800,16 +801,16 @@ class _ChannelCard extends StatelessWidget {
                   if (n != null) ...[
                     const SizedBox(width: 6),
                     Text(_left(n, time),
-                        style: const TextStyle(color: Color(0xFFD8E8F4), fontSize: 9.5)),
+                        style: const TextStyle(color: Color(0xFFD8E8F4), fontSize: 8.5)),
                   ],
                 ],
               ),
               const SizedBox(height: 3),
               Text(
-                x == null ? '' : '${_hhmm(x.start)} ${_stripLive(x.name)}',
+                x == null ? '' : '${_hhmm(x.start)} ${gmStripLive(x.name)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFFC6D8E6), fontSize: 10),
+                style: const TextStyle(color: Color(0xFFC6D8E6), fontSize: 9.5),
               ),
             ],
           ),
@@ -928,12 +929,12 @@ class _ProgramCard extends StatelessWidget {
               child: focused
                   ? _AutoScroll(
                       axis: Axis.horizontal,
-                      child: Text(p == null ? channel.name : _stripLive(p.name),
+                      child: Text(p == null ? channel.name : gmStripLive(p.name),
                           maxLines: 1,
                           softWrap: false,
                           style: const TextStyle(color: _accent, fontSize: 18, fontWeight: FontWeight.w600)),
                     )
-                  : Text(p == null ? channel.name : _stripLive(p.name),
+                  : Text(p == null ? channel.name : gmStripLive(p.name),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: _accent, fontSize: 18, fontWeight: FontWeight.w600)),
@@ -952,8 +953,8 @@ class _ProgramCard extends StatelessWidget {
                 ),
                 if (logoUrl != null && !showChannelBadge)
                   SizedBox(
-                    height: 18,
-                    width: 44,
+                    height: 20,
+                    width: 60,
                     child: BoundedNetworkImage(imageUrl: logoUrl!, fit: BoxFit.contain, maxWidth: 120),
                   )
                 else
@@ -968,7 +969,6 @@ class _ProgramCard extends StatelessWidget {
   }
 }
 
-String _stripLive(String t) => t.replaceFirst(RegExp(r'^\s*live\s*:\s*', caseSensitive: false), '');
 
 const _genreSv = {
   'sports': 'Sport', 'sport': 'Sport', 'soccer': 'Fotboll', 'football': 'Fotboll',

@@ -17,6 +17,7 @@ import 'package:server_core/server_core.dart';
 
 import '../data/viewmodels/live_tv_guide_view_model.dart';
 import '../ui/widgets/bounded_network_image.dart';
+import 'gm_ui.dart';
 import 'gm_hub.dart';
 
 const _chanCard = Color(0xB31C6AA8);
@@ -463,7 +464,7 @@ class _Banner extends StatelessWidget {
           child: Row(
             children: [
               SizedBox(
-                width: 70,
+                width: 100,
                 height: 70,
                 child: logo != null
                     ? BoundedNetworkImage(imageUrl: logo, fit: BoxFit.contain, maxWidth: 160)
@@ -662,7 +663,7 @@ class _ChannelCard extends StatelessWidget {
           height: height,
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
           decoration: BoxDecoration(
-            color: _chanCard,
+            color: gmChanCard,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: selected ? Colors.white : Colors.transparent, width: 3),
           ),
@@ -675,8 +676,9 @@ class _ChannelCard extends StatelessWidget {
                     Positioned.fill(
                       child: Center(
                         child: logo != null
-                            ? FractionallySizedBox(
-                                heightFactor: 0.9,
+                            ? SizedBox(
+                                // Hubbens duk är 3:1 med 2 % marginal: loggan blir högst 35 % av kortet
+                                height: height * 0.36,
                                 child: BoundedNetworkImage(imageUrl: logo, fit: BoxFit.contain, maxWidth: 240),
                               )
                             : Text(ch.name,
@@ -690,16 +692,16 @@ class _ChannelCard extends StatelessWidget {
                       top: 0,
                       right: 0,
                       child: Text(ch.number ?? '',
-                          style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w500)),
+                          style: const TextStyle(color: Colors.white70, fontSize: 8)),
                     ),
                   ],
                 ),
               ),
               Text(
-                p == null ? 'Ingen tablå' : '${_hhmm(p.start)} ${p.name}',
+                p == null ? 'Ingen tablå' : '${_hhmm(p.start)} ${gmStripLive(p.name)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w500),
+                style: const TextStyle(color: Colors.white, fontSize: 10),
               ),
               const SizedBox(height: 4),
               Row(
@@ -717,16 +719,16 @@ class _ChannelCard extends StatelessWidget {
                   ),
                   if (p != null) ...[
                     const SizedBox(width: 6),
-                    Text(_left(p, now), style: const TextStyle(color: Color(0xFFD8E8F4), fontSize: 9.5)),
+                    Text(_left(p, now), style: const TextStyle(color: Color(0xFFD8E8F4), fontSize: 8.5)),
                   ],
                 ],
               ),
               const SizedBox(height: 3),
               Text(
-                n == null ? '' : '${_hhmm(n.start)} ${n.name}',
+                n == null ? '' : '${_hhmm(n.start)} ${gmStripLive(n.name)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFFC6D8E6), fontSize: 10),
+                style: const TextStyle(color: Color(0xFFC6D8E6), fontSize: 9.5),
               ),
             ],
           ),

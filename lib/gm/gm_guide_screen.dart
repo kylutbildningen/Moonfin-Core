@@ -716,7 +716,7 @@ class _GuideRow extends StatelessWidget {
             child: Row(
               children: [
                 SizedBox(
-                  width: 46,
+                  width: 60,
                   height: 34,
                   child: logoUrl != null
                       ? BoundedNetworkImage(imageUrl: logoUrl!, fit: BoxFit.contain, maxWidth: 120)
