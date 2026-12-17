@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moonfin/gm/gm_auth.dart';
 import 'package:moonfin/gm/gm_login_screen.dart';
 import 'package:moonfin/gm/gm_region.dart';
+import 'package:moonfin/ui/navigation/focus_route_observer.dart';
+import 'package:moonfin/util/platform_detection.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _martin = GmHubProfile(1, 'Martin', false, 'SE');
@@ -67,6 +69,23 @@ void main() {
       expect(_focused(), 'Byt profil');
     });
   }
+
+  testWidgets('markeringen startar på Byt profil när sidan öppnas i appen på TV', (tester) async {
+    // På TV markerar FocusRouteObserver annars första knappen på varje ny sida
+    PlatformDetection.setTvMode(true);
+    addTearDown(() => PlatformDetection.setTvMode(false));
+    await tester.pumpWidget(MaterialApp(
+      navigatorObservers: [FocusRouteObserver()],
+      home: Builder(
+        builder: (context) => TextButton(
+            autofocus: true, onPressed: () => GmAccountScreen.open(context), child: const Text('Konto'))),
+    ));
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Konto för Live TV'), findsOneWidget);
+    expect(_focused(), 'Byt profil');
+  });
 
   testWidgets('markeringen stannar på Byt profil genom alla profiler', (tester) async {
     await open(tester);

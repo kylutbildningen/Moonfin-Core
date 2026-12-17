@@ -420,6 +420,10 @@ class _GmAccountScreenState extends State<GmAccountScreen> {
   void initState() {
     super.initState();
     _couldSwitch = _canSwitch;
+    // På TV markerar appen (FocusRouteObserver) första knappen på en ny sida, före autofocus
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _canSwitch) _switch.requestFocus();
+    });
     GmAuth.info.addListener(_changed);
     unawaited(GmAuth.refresh());
     unawaited(GmRegion.loadProfiles());
