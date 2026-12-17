@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moonfin/gm/gm_hub.dart';
 import 'package:moonfin/gm/gm_region.dart';
 
 void main() {
@@ -40,5 +41,19 @@ void main() {
     expect(c.group, 'Nacionales');
     final t = DateTime.fromMillisecondsSinceEpoch(1500 * 1000);
     expect((c.onAt(t)!.title, c.after(t)!.title), ('A', 'B'));
+  });
+
+  test('platshållartiderna från hubben', () {
+    DateTime at(int s) => DateTime.fromMillisecondsSinceEpoch(s * 1000);
+    final w = GmHub.parseOffAir([
+      [1000, 2000],
+      [5000, 6000],
+    ]);
+    expect(GmHub.offAirAt(w, at(999)), isFalse);
+    expect(GmHub.offAirAt(w, at(1000)), isTrue);
+    expect(GmHub.offAirAt(w, at(2000)), isFalse);
+    expect(GmHub.offAirAt(w, at(5500)), isTrue);
+    expect(GmHub.parseOffAir(null), isEmpty);
+    expect(GmHub.offAirAt(null, at(1)), isFalse);
   });
 }

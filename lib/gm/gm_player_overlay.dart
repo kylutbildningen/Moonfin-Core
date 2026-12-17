@@ -140,7 +140,10 @@ class GmPlayerController extends ChangeNotifier {
     return null;
   }
 
-  String? logoUrl(GuideChannel c) => c.imageTag == null
+  /// Hubbens logga. Polyfins bara för kanaler som hubben saknar, eller när den inte svarar.
+  String? logoUrl(GuideChannel c) => GmHub.instance.logoOf(c.name) ?? _polyfinLogo(c);
+
+  String? _polyfinLogo(GuideChannel c) => c.imageTag == null
       ? null
       : _client.imageApi.getPrimaryImageUrl(c.id, maxHeight: 120, tag: c.imageTag);
 

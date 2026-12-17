@@ -473,7 +473,10 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
 
   String? _logo(_Channel c) => c.hub != null
       ? (c.hub!.logo.isEmpty ? null : c.hub!.logo)
-      : c.logoTag == null
+      : GmHub.instance.logoOf(c.name) ?? _polyfinLogo(c);
+
+  /// Bara för kanaler som hubben saknar, eller när den inte svarar.
+  String? _polyfinLogo(_Channel c) => c.logoTag == null
       ? null
       : _client.imageApi.getPrimaryImageUrl(c.id, maxHeight: 80, tag: c.logoTag);
 

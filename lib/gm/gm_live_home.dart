@@ -35,7 +35,13 @@ class _Channel {
   /// Kanal som spelas direkt från hubben (Spanien), med egen logga.
   final String? token;
   final String logo;
-  _Channel(this.id, this.name, this.number, this.logoTag, this.group, {this.token, this.logo = ''});
+  _Channel(this.id, this.name, this.number, this.logoTag, this.group, {this.token, this.logo = '', this.offAir = const []});
+
+  /// Platshållartiderna för en kanal från hubben. Polyfins kanaler slås upp på namnet.
+  final List<(DateTime, DateTime)> offAir;
+
+  bool isOffAir(DateTime t) =>
+      token != null ? GmHub.offAirAt(offAir, t) : GmHub.instance.isOffAir(name, t);
 
   int get sortNumber => int.tryParse(number.split('.').first) ?? 1 << 30;
 }
@@ -128,7 +134,10 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
     GmRegion.changed.addListener(_regionChanged);
     _load();
     _tick = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {});
+      // Loggor och platshållartider, högst var tionde minut
+      if (GmHub.enabled) unawaited(GmHub.instance.groupsByName());
     });
   }
 
@@ -164,7 +173,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
       _region = region;
       _channels = [
         for (final c in all)
-          _Channel('gm:${c.token}', c.name, '${c.number}', null, c.group, token: c.token, logo: c.logo),
+          _Channel('gm:${c.token}', c.name, '${c.number}', null, c.group, token: c.token, logo: c.logo, offAir: c.offAir),
       ];
       for (final c in all) {
         _programs['gm:${c.token}'] = [for (final p in c.programs) _Program.hub('gm:${c.token}', p)];
@@ -304,7 +313,10 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
 
   String? _channelLogo(_Channel c) => c.logo.isNotEmpty
       ? c.logo
-      : c.logoTag == null
+      : GmHub.instance.logoOf(c.name) ?? _polyfinLogo(c);
+
+  /// Bara för kanaler som hubben saknar, eller när den inte svarar.
+  String? _polyfinLogo(_Channel c) => c.logoTag == null
       ? null
       : _client.imageApi.getPrimaryImageUrl(c.id, maxHeight: 120, tag: c.logoTag);
 
@@ -342,7 +354,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
     final heroImage = _programImage(heroProgram);
     final popular = <(_Channel, _Program)>[
       for (final c in visible.take(60))
-        if (_nowOn(c.id, now) case final p? when p.imageTag != null || p.image.isNotEmpty) (c, p),
+        if (_nowOn(c.id, now) case final p? when !c.isOffAir(now) && (p.imageTag != null || p.image.isNotEmpty)) (c, p),
     ].take(15).toList();
 
     return Scaffold(

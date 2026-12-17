@@ -60,11 +60,14 @@ class GmHubProgram {
 
 /// En kanal som spelas direkt från hubben.
 class GmHubChannel {
-  const GmHubChannel(this.number, this.token, this.name, this.logo, this.group, this.programs);
+  const GmHubChannel(this.number, this.token, this.name, this.logo, this.group, this.programs, [this.offAir = const []]);
   final int number;
   final String token;
   final String name;
   final String logo;
+
+  /// När kanalen bara visar en platshållare, enligt hubben.
+  final List<(DateTime, DateTime)> offAir;
 
   /// Gruppens namn utan landet framför.
   final String group;
@@ -279,6 +282,7 @@ class GmRegion {
                 GmHubProgram(at((p as Map)['start']), at(p['stop']), p['title'] as String? ?? '',
                     p['desc'] as String? ?? '', p['image'] as String? ?? ''),
             ]..sort((a, b) => a.start.compareTo(b.start)),
+            GmHub.parseOffAir(c['off_air']),
           ),
     ];
   }

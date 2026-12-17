@@ -240,6 +240,8 @@ class GmHub {
     _groupByName = null;
     _catchupByName = const {};
     _tokenByName = const {};
+    _logoByName = const {};
+    _offAirByName = const {};
     _archive = null;
     _groupOrder = const [];
     _lineupAt = null;
@@ -386,6 +388,29 @@ class GmHub {
   Map<String, String>? _groupByName;
   Map<String, int> _catchupByName = const {};
   Map<String, String> _tokenByName = const {};
+  Map<String, String> _logoByName = const {};
+  Map<String, List<(DateTime, DateTime)>> _offAirByName = const {};
+
+  /// Hubbens logga för en Polyfin-kanal, samma som i Vesper GM. Null om hubben saknar kanalen.
+  /// Logotyperna ligger bara på hemnätet: utanför det gäller Polyfins.
+  String? logoOf(String channelName) => _origin == _local ? _logoByName[norm(channelName)] : null;
+
+  /// Kanalen visar bara en platshållare ("Sändningsuppehåll") vid [t]. Hubben avgör vad som är en platshållare.
+  bool isOffAir(String channelName, DateTime t) => offAirAt(_offAirByName[norm(channelName)], t);
+
+  static bool offAirAt(List<(DateTime, DateTime)>? times, DateTime t) =>
+      times != null && times.any((w) => !t.isBefore(w.$1) && t.isBefore(w.$2));
+
+  /// off_air i hubbens kanallistor: [[start, stopp], ...] i unixtid. Saknas i en äldre hubb.
+  static List<(DateTime, DateTime)> parseOffAir(Object? raw) => [
+    for (final w in (raw as List? ?? const []))
+      if (w case [final num a, final num b])
+        (
+          DateTime.fromMillisecondsSinceEpoch(a.toInt() * 1000),
+          DateTime.fromMillisecondsSinceEpoch(b.toInt() * 1000),
+        ),
+  ];
+
   // token -> (från, till) för program som faktiskt finns i leverantörens arkiv
   Map<String, (DateTime, DateTime)>? _archive;
   List<String> _groupOrder = const [];
@@ -442,11 +467,16 @@ class GmHub {
       final map = <String, String>{};
       final catchup = <String, int>{};
       final tokens = <String, String>{};
+      final logos = <String, String>{};
+      final offAir = <String, List<(DateTime, DateTime)>>{};
       for (final c in (data['channels'] as List? ?? const [])) {
         final m = c as Map;
         final name = m['name']?.toString() ?? '';
         final group = m['group']?.toString() ?? '';
         if (name.isNotEmpty && group.isNotEmpty) map.putIfAbsent(norm(name), () => group);
+        final logo = m['logo']?.toString() ?? '';
+        if (name.isNotEmpty && logo.isNotEmpty) logos.putIfAbsent(norm(name), () => logo);
+        if (name.isNotEmpty) offAir.putIfAbsent(norm(name), () => parseOffAir(m['off_air']));
         final days = (m['catchup_days'] as num?)?.toInt() ?? 0;
         if (name.isNotEmpty && days > 0) catchup.putIfAbsent(norm(name), () => days);
         final play = m['play']?.toString() ?? '';
@@ -454,6 +484,8 @@ class GmHub {
         if (name.isNotEmpty && tok != null) tokens.putIfAbsent(norm(name), () => tok);
       }
       _tokenByName = tokens;
+      _logoByName = logos;
+      _offAirByName = offAir;
       _archive = await _loadArchive();
       final archive = _archive;
       _catchupByName = archive == null
