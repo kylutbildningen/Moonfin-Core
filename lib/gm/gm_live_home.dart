@@ -19,6 +19,7 @@ import 'gm_region.dart';
 import 'gm_region_player.dart';
 import 'gm_hero.dart';
 import 'gm_stable_list.dart';
+import 'gm_stock.dart';
 
 const _bg = Color(0xFF06101A);
 const _card = Color(0xE61E4868);
@@ -316,12 +317,9 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
     return _client.imageApi.getPrimaryImageUrl(p.id, maxWidth: maxWidth, tag: p.imageTag);
   }
 
-  /// Heron: bilden utan text först, sedan guidens egen, sist Polyfins kopia.
-  List<String> _heroImages(_Channel c, _Program? p) {
-    if (p == null || (c.token == null && !GmRegion.imagesReady)) return const [];
-    final guide = p.image.isNotEmpty ? p.image : GmRegion.imageOf(c.name, p.name, p.start);
-    return [...gmHeroImages(guide), if (p.image.isEmpty) ?_programImage(p)];
-  }
+  /// Guidens bildadress för programmet, eller null.
+  String? _guideImage(_Channel c, _Program p) =>
+      p.image.isNotEmpty ? p.image : GmRegion.imageOf(c.name, p.name, p.start);
 
   void _loadImages() => unawaited(GmRegion.loadImages().then((changed) {
     if (changed && mounted) setState(() {});
@@ -367,7 +365,6 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
       orElse: () => visible.isNotEmpty ? visible.first : _Channel('', '', '', null, ''),
     );
     final heroProgram = focused.id.isEmpty ? null : _nowOn(focused, now);
-    final heroImages = _heroImages(focused, heroProgram);
     final popular = <(_Channel, _Program)>[
       for (final c in visible.take(60))
         if (_nowOn(c, now) case final p? when p.imageTag != null || p.image.isNotEmpty) (c, p),
@@ -377,7 +374,13 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
       backgroundColor: _bg,
       body: Stack(
         children: [
-          Positioned.fill(child: GmHeroBackdrop(heroImages)),
+          Positioned.fill(child: GmHeroBackdrop(
+            empty: heroProgram == null || (focused.token == null && !GmRegion.imagesReady),
+            guide: heroProgram == null ? null : _guideImage(focused, heroProgram),
+            reserve: heroProgram == null || heroProgram.image.isNotEmpty ? null : _programImage(heroProgram),
+            logo: _channelLogo(focused),
+            name: focused.name,
+          )),
           SafeArea(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -514,6 +517,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                               channel: c,
                               program: p,
                               imageUrl: _programImage(p, maxWidth: 640),
+                              guide: _guideImage(c, p),
                               logoUrl: _channelLogo(c),
                               now: now,
                               onFocus: () {
@@ -825,6 +829,9 @@ class _ProgramCard extends StatelessWidget {
   final _Program? program;
   final double width;
   final String? imageUrl;
+
+  /// Guidens bildadress, som avgör om bilden är en allmän arkivbild.
+  final String? guide;
   final String? logoUrl;
   final bool showChannelBadge;
   final bool autofocus;
@@ -837,6 +844,7 @@ class _ProgramCard extends StatelessWidget {
     required this.program,
     required this.width,
     required this.imageUrl,
+    this.guide,
     required this.now,
     required this.onFocus,
     required this.onPressed,
@@ -879,15 +887,7 @@ class _ProgramCard extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    if (imageUrl != null)
-                      BoundedNetworkImage(imageUrl: imageUrl!, fit: BoxFit.cover, maxWidth: 640)
-                    else
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: _logo(height: width * 9 / 16 * 0.4),
-                        ),
-                      ),
+                    GmProgramPicture(guide: guide, url: imageUrl, logo: logoUrl, name: channel.name),
                     if (showChannelBadge && imageUrl != null)
                       Positioned(
                         right: 8,

@@ -20,6 +20,7 @@ import 'gm_region.dart';
 import 'gm_region_player.dart';
 import 'gm_ui.dart';
 import 'gm_stable_list.dart';
+import 'gm_stock.dart';
 
 const _weekdays = ['måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag', 'söndag'];
 
@@ -413,7 +414,12 @@ class _GmSportScreenState extends State<GmSportScreen> {
       backgroundColor: gmBg,
       body: Stack(
         children: [
-          Positioned.fill(child: GmHeroBackdrop(gmHeroImages(focused?.image))),
+          Positioned.fill(child: GmHeroBackdrop(
+            empty: focused == null,
+            guide: focused?.image,
+            logo: focused?.channels.firstOrNull?.logo,
+            name: focused?.channels.firstOrNull?.name ?? focused?.sport ?? '',
+          )),
           SafeArea(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -631,7 +637,8 @@ class _EventCard extends StatelessWidget {
                     fit: StackFit.expand,
                     children: [
                       if (e.image.isNotEmpty)
-                        BoundedNetworkImage(imageUrl: e.image, fit: BoxFit.cover, maxWidth: 640)
+                        GmProgramPicture(
+                            guide: e.image, url: e.image, logo: logo, name: e.channels.firstOrNull?.name ?? e.sport)
                       else if (logo.isNotEmpty)
                         Padding(
                           padding: EdgeInsets.all(width * 0.14),

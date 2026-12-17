@@ -20,6 +20,7 @@ import 'gm_hub.dart';
 import 'gm_region.dart';
 import 'gm_region_player.dart';
 import 'gm_stable_list.dart';
+import 'gm_stock.dart';
 
 const _bg = Color(0xFF06101A);
 const _muted = Color(0xFFB9C9D6);
@@ -471,6 +472,9 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
       ..showSnackBar(SnackBar(content: Text(msg)));
   }
 
+  /// Hubbens tider då kanalen bara visar en platshållare.
+  List<(DateTime, DateTime)>? _offAir(_Channel c) => c.hub?.offAir ?? GmHub.instance.offAirOf(c.name);
+
   String? _logo(_Channel c) => c.hub != null
       ? (c.hub!.logo.isEmpty ? null : c.hub!.logo)
       : GmHub.instance.logoOf(c.name) ?? _polyfinLogo(c);
@@ -585,6 +589,7 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
                                     channel: c,
                                     logoUrl: _logo(c),
                                     programs: _programs[c.id],
+                                    offAir: _offAir(c),
                                     viewStart: _viewStart,
                                     ppm: ppm,
                                     gridW: gridW,
@@ -621,6 +626,14 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
                   program: _focused,
                   channel: focusedChannel,
                   now: now,
+                  offAir: _focused != null && focusedChannel != null &&
+                      _placeholders(_programs[focusedChannel.id] ?? const [], _offAir(focusedChannel), now).contains(_focused!.id),
+                  logoUrl: focusedChannel == null ? null : _logo(focusedChannel),
+                  guide: _focused == null || focusedChannel == null
+                      ? null
+                      : _focused!.image.isNotEmpty
+                      ? _focused!.image
+                      : GmRegion.imageOf(focusedChannel.name, _focused!.name, _focused!.start),
                   imageUrl: _focused != null && _focused!.image.isNotEmpty
                       ? _focused!.image
                       : _focused?.imageTag == null
@@ -635,6 +648,20 @@ class _GmGuideScreenState extends State<GmGuideScreen> {
       ),
     );
   }
+}
+
+/// Id för programmen som är platshållare ("Sändningsuppehåll"). Hubben avgör, men skickar bara tider från nu och
+/// framåt: tidigare program räknas när de heter likadant som en platshållare på samma kanal.
+Set<String> _placeholders(List<_Program> programs, List<(DateTime, DateTime)>? offAir, DateTime now) {
+  if (offAir == null || offAir.isEmpty) return const {};
+  final names = {
+    for (final p in programs)
+      if (GmHub.isPlaceholder(offAir, p.start, p.end, now)) p.name,
+  };
+  return {
+    for (final p in programs)
+      if (GmHub.isPlaceholder(offAir, p.start, p.end, now) || (p.isPastAt(now) && names.contains(p.name))) p.id,
+  };
 }
 
 class _TimeHeader extends StatelessWidget {
@@ -674,6 +701,7 @@ class _GuideRow extends StatelessWidget {
   final _Channel channel;
   final String? logoUrl;
   final List<_Program>? programs;
+  final List<(DateTime, DateTime)>? offAir;
   final DateTime viewStart;
   final double ppm;
   final double gridW;
@@ -688,6 +716,7 @@ class _GuideRow extends StatelessWidget {
     required this.channel,
     required this.logoUrl,
     required this.programs,
+    required this.offAir,
     required this.viewStart,
     required this.ppm,
     required this.gridW,
@@ -705,6 +734,7 @@ class _GuideRow extends StatelessWidget {
     final from = viewStart.subtract(const Duration(minutes: _windowMin));
     final to = viewStart.add(const Duration(minutes: _windowMin * 2));
     final list = programs;
+    final empty = _placeholders(list ?? const [], offAir, now);
     final seen = <String>{};
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
@@ -776,7 +806,8 @@ class _GuideRow extends StatelessWidget {
                           child: _Block(
                             focusNode: p.isOnAt(now) ? liveNode : null,
                             program: p,
-                            label: p.name,
+                            label: empty.contains(p.id) ? 'Ingen tablå' : p.name,
+                            showProgress: !empty.contains(p.id),
                             state: p.isPastAt(now)
                                 ? _BlockState.past
                                 : p.isOnAt(now)
@@ -817,6 +848,7 @@ class _Block extends StatefulWidget {
   final bool autofocus;
   final bool dimmed;
   final bool catchup;
+  final bool showProgress;
   final FocusNode? focusNode;
   final VoidCallback onFocus;
   final VoidCallback onPressed;
@@ -833,6 +865,7 @@ class _Block extends StatefulWidget {
     required this.onFocus,
     required this.onPressed,
     this.autofocus = false,
+    this.showProgress = true,
   });
 
   @override
@@ -894,7 +927,7 @@ class _BlockStateW extends State<_Block> {
                   ],
                 ),
               ),
-              if (w.state == _BlockState.live && w.program != null)
+              if (w.state == _BlockState.live && w.program != null && w.showProgress)
                 Positioned(
                   left: 0,
                   right: 0,
@@ -919,19 +952,36 @@ class _InfoPanel extends StatelessWidget {
   final _Channel? channel;
   final DateTime now;
   final String? imageUrl;
-  const _InfoPanel({required this.program, required this.channel, required this.now, required this.imageUrl});
+
+  /// Guidens bildadress, som avgör om bilden är en allmän arkivbild.
+  final String? guide;
+  final String? logoUrl;
+
+  /// Programmet är en platshållare: bara kanalen och tiden visas.
+  final bool offAir;
+  const _InfoPanel({
+    required this.program,
+    required this.channel,
+    required this.now,
+    required this.imageUrl,
+    required this.guide,
+    required this.logoUrl,
+    required this.offAir,
+  });
 
   @override
   Widget build(BuildContext context) {
     final p = program;
     if (p == null) return const SizedBox.shrink();
-    final live = p.isOnAt(now);
+    final live = p.isOnAt(now) && !offAir;
     final tags = <String>[
       ...p.genres.map(_svGenre).toSet().take(2),
       if (p.season != null) 'Säsong ${p.season}',
       if (p.episode != null) 'Avsnitt ${p.episode}',
     ];
-    final when = live
+    final when = offAir
+        ? '${_hhmm(p.start)}–${_hhmm(p.end)}'
+        : live
         ? 'Startade ${_hhmm(p.start)} · ${p.end.difference(now).inMinutes} min kvar'
         : p.isPastAt(now)
             ? 'Sändes ${_hhmm(p.start)}–${_hhmm(p.end)}'
@@ -939,21 +989,27 @@ class _InfoPanel extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (imageUrl != null)
+        if (imageUrl != null || offAir)
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
             child: SizedBox(
               width: 132 * 16 / 9,
               height: 132,
-              child: BoundedNetworkImage(imageUrl: imageUrl!, fit: BoxFit.cover, maxWidth: 480),
+              child: GmProgramPicture(
+                guide: offAir ? null : guide,
+                url: offAir ? null : imageUrl,
+                logo: logoUrl,
+                name: channel?.name ?? '',
+                maxWidth: 480,
+              ),
             ),
           ),
-        if (imageUrl != null) const SizedBox(width: 18),
+        if (imageUrl != null || offAir) const SizedBox(width: 18),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(p.name,
+              Text(offAir ? 'Ingen tablå' : p.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700)),
@@ -969,10 +1025,11 @@ class _InfoPanel extends StatelessWidget {
                         style: const TextStyle(color: _muted, fontSize: 16)),
                   ),
                   if (live) const _Tag(text: '● LIVE', color: _live),
-                  for (final t in tags) _Tag(text: t, color: _chip),
+                  if (!offAir)
+                    for (final t in tags) _Tag(text: t, color: _chip),
                 ],
               ),
-              if (p.overview != null) ...[
+              if (p.overview != null && !offAir) ...[
                 const SizedBox(height: 6),
                 Expanded(
                   child: _AutoScroll(

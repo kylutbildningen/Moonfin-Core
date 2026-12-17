@@ -401,6 +401,13 @@ class GmHub {
   static bool offAirAt(List<(DateTime, DateTime)>? times, DateTime t) =>
       times != null && times.any((w) => !t.isBefore(w.$1) && t.isBefore(w.$2));
 
+  /// Programmet är en platshållare enligt hubben. Ett pågående uppehåll kan ha börjat före hubbens tid,
+  /// så det prövas mot klockan nu, övriga mot programmets mitt.
+  static bool isPlaceholder(List<(DateTime, DateTime)>? times, DateTime start, DateTime end, DateTime now) =>
+      offAirAt(times, !now.isBefore(start) && now.isBefore(end) ? now : start.add(end.difference(start) ~/ 2));
+
+  List<(DateTime, DateTime)>? offAirOf(String channelName) => _offAirByName[norm(channelName)];
+
   /// off_air i hubbens kanallistor: [[start, stopp], ...] i unixtid. Saknas i en äldre hubb.
   static List<(DateTime, DateTime)> parseOffAir(Object? raw) => [
     for (final w in (raw as List? ?? const []))

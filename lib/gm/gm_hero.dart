@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../ui/widgets/bounded_network_image.dart';
+import 'gm_stock.dart';
 
 const _bg = Color(0xFF06101A);
 
@@ -20,11 +21,65 @@ List<String> gmHeroImages(String? image) {
   ];
 }
 
+const gmLogoBg = Color(0xFF0E1C2B);
+
+/// Kanalloggan mitt på mörk botten, för program utan egen bild.
+class GmLogoPlate extends StatelessWidget {
+  const GmLogoPlate({super.key, required this.logo, required this.name});
+  final String? logo;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: gmLogoBg,
+    child: Center(child: FractionallySizedBox(widthFactor: .6, heightFactor: .4, child: GmLogo(logo: logo, name: name))),
+  );
+}
+
+/// Loggan, eller kanalens namn när den saknas eller inte går att hämta.
+class GmLogo extends StatelessWidget {
+  const GmLogo({super.key, required this.logo, required this.name});
+  final String? logo;
+  final String name;
+
+  Widget _name() => Center(
+    child: Text(name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+  );
+
+  @override
+  Widget build(BuildContext context) => logo == null || logo!.isEmpty
+      ? _name()
+      : BoundedNetworkImage(
+          imageUrl: logo!, fit: BoxFit.contain, maxWidth: 640, errorBuilder: (_, _, _) => _name());
+}
+
 /// Programbilden uppe till höger med toningen över hela sidan. Samma yta som i Vesper GM
-/// (1500 x 760 av 1920 x 1080).
+/// (1500 x 760 av 1920 x 1080). Saknar programmet egen bild visas kanalloggan på mörk botten.
 class GmHeroBackdrop extends StatelessWidget {
-  const GmHeroBackdrop(this.urls, {super.key});
-  final List<String> urls;
+  const GmHeroBackdrop({super.key, this.guide, this.reserve, this.logo, this.name = '', this.empty = false});
+
+  /// Guidens bildadress.
+  final String? guide;
+
+  /// Polyfins kopia, när guidens inte går att hämta eller saknas.
+  final String? reserve;
+  final String? logo;
+  final String name;
+
+  /// Inget program: bara den tonade plattan.
+  final bool empty;
+
+  Widget _logo() => ColoredBox(
+    color: _bg,
+    child: Align(
+      // Ovanför beskrivningen, i den del av ytan som toningen lämnar fri
+      alignment: const Alignment(.5, -.52),
+      child: FractionallySizedBox(widthFactor: .24, heightFactor: .2, child: GmLogo(logo: logo, name: name)),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -34,7 +89,19 @@ class GmHeroBackdrop extends StatelessWidget {
         child: FractionallySizedBox(
           widthFactor: 1500 / 1920,
           heightFactor: 760 / 1080,
-          child: RepaintBoundary(child: GmHeroImage(urls)),
+          child: RepaintBoundary(
+            child: empty
+                ? const GmHeroImage([])
+                : GmGuideImages(
+                    guide: guide,
+                    builder: (_, images) {
+                      final has = guide != null && guide!.isNotEmpty;
+                      if (has && images == null) return const GmHeroImage([]);
+                      final urls = has && images!.isEmpty ? const <String>[] : [...images!, ?reserve];
+                      return urls.isEmpty ? _logo() : GmHeroImage(urls, fallback: _logo());
+                    },
+                  ),
+          ),
         ),
       ),
       const Positioned.fill(child: RepaintBoundary(child: GmHeroShade())),
@@ -42,10 +109,11 @@ class GmHeroBackdrop extends StatelessWidget {
   );
 }
 
-/// Första bilden som går att hämta, annars en tonad platta.
+/// Första bilden som går att hämta, annars [fallback] eller en tonad platta.
 class GmHeroImage extends StatelessWidget {
-  const GmHeroImage(this.urls, {super.key});
+  const GmHeroImage(this.urls, {super.key, this.fallback});
   final List<String> urls;
+  final Widget? fallback;
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -66,7 +134,7 @@ class GmHeroImage extends StatelessWidget {
   );
 
   Widget _at(List<String> urls) => urls.isEmpty
-      ? const SizedBox.shrink()
+      ? fallback ?? const SizedBox.shrink()
       : BoundedNetworkImage(
           imageUrl: urls.first,
           fit: BoxFit.cover,

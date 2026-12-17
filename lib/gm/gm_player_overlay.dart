@@ -17,8 +17,10 @@ import 'package:server_core/server_core.dart';
 
 import '../data/viewmodels/live_tv_guide_view_model.dart';
 import '../ui/widgets/bounded_network_image.dart';
+import 'gm_stock.dart';
 import 'gm_ui.dart';
 import 'gm_hub.dart';
+import 'gm_region.dart';
 
 const _chanCard = Color(0xB31C6AA8);
 const _accent = Color(0xFF4FD1C5);
@@ -133,6 +135,17 @@ class GmPlayerController extends ChangeNotifier {
       if (p.isOnAt(t)) return p;
     }
     return null;
+  }
+
+  /// Programmets titel på kanalen som är vald i remsan, "Ingen tablå" för hubbens platshållare.
+  String titleOf(GmProg p, DateTime now) =>
+      GmHub.isPlaceholder(GmHub.instance.offAirOf(channels[stripIndex].name), p.start, p.end, now) ? 'Ingen tablå' : p.name;
+
+  /// Programbilden i tablån, eller kanalloggan när programmet bara har en allmän arkivbild.
+  Widget picture(GmProg p, String url, int maxWidth) {
+    final ch = channels[stripIndex];
+    return GmProgramPicture(
+        guide: GmRegion.imageOf(ch.name, p.name, p.start), url: url, logo: logoUrl(ch), name: ch.name, maxWidth: maxWidth);
   }
 
   GmProg? nextOn(String channelId, DateTime t) {
@@ -584,7 +597,8 @@ class _StripLayer extends StatelessWidget {
                   ),
                 ),
                 Positioned(
-                  left: side,
+                  // Rutan börjar lite före första kortet: markerat kort är 5 % större och kapades annars
+                  left: side - gap,
                   right: 0,
                   bottom: 24,
                   height: h + 8,
@@ -601,6 +615,7 @@ class _StripLayer extends StatelessWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
+                          const SizedBox(width: gap),
                           for (var i = c.stripFirst;
                               i < c.channels.length && i <= c.stripFirst + GmPlayerController.stripFull;
                               i++) ...[
@@ -853,7 +868,7 @@ class _BigProg extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  BoundedNetworkImage(imageUrl: img, fit: BoxFit.cover, maxWidth: 640),
+                  c.picture(p, img, 640),
                   if (live)
                     Positioned(
                       left: 0,
@@ -875,7 +890,7 @@ class _BigProg extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(p.name,
+                  Text(c.titleOf(p, now),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
@@ -937,7 +952,7 @@ class _SmallProg extends StatelessWidget {
           children: [
             Expanded(
               child: img != null
-                  ? BoundedNetworkImage(imageUrl: img, fit: BoxFit.cover, maxWidth: 400)
+                  ? c.picture(p, img, 400)
                   : const SizedBox.expand(),
             ),
             Padding(
@@ -945,7 +960,7 @@ class _SmallProg extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(p.name,
+                  Text(c.titleOf(p, now),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
