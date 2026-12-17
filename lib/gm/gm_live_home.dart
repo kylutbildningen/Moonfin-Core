@@ -377,15 +377,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
       backgroundColor: _bg,
       body: Stack(
         children: [
-          // Samma yta och toning som i Vesper GM (1500 x 760 av 1920 x 1080).
-          Positioned(
-            top: 0,
-            right: 0,
-            width: MediaQuery.sizeOf(context).width * 1500 / 1920,
-            height: MediaQuery.sizeOf(context).height * 760 / 1080,
-            child: RepaintBoundary(child: GmHeroImage(heroImages)),
-          ),
-          const Positioned.fill(child: RepaintBoundary(child: GmHeroShade())),
+          Positioned.fill(child: GmHeroBackdrop(heroImages)),
           SafeArea(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -469,7 +461,8 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                   padding: EdgeInsets.fromLTRB(_pad(context), 12, _pad(context), 0),
                   child: SizedBox(
                     height: 170,
-                    child: _Hero(channel: focused, program: heroProgram, now: now),
+                    child: _Hero(
+                        channel: focused, program: heroProgram, now: now, loaded: _programs.containsKey(focused.id)),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -549,7 +542,10 @@ class _Hero extends StatelessWidget {
   final _Program? program;
   final DateTime now;
 
-  const _Hero({required this.channel, required this.program, required this.now});
+  /// Tablån är hämtad (då betyder program == null att kanalen saknar program)
+  final bool loaded;
+
+  const _Hero({required this.channel, required this.program, required this.now, required this.loaded});
 
   @override
   Widget build(BuildContext context) {
@@ -578,7 +574,7 @@ class _Hero extends StatelessWidget {
           Row(
             children: [
               Text(
-                p == null ? channel.name : '${channel.name}   ${_hhmm(p.start)}–${_hhmm(p.end)}',
+                p == null ? (loaded ? 'Ingen tablå just nu' : '') : '${channel.name}   ${_hhmm(p.start)}–${_hhmm(p.end)}',
                 style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600),
               ),
               if (p != null) ...[
@@ -803,11 +799,10 @@ class _ChannelCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (n != null) ...[
-                    const SizedBox(width: 6),
-                    Text(_left(n, time),
-                        style: const TextStyle(color: Color(0xFFD8E8F4), fontSize: 8.5)),
-                  ],
+                  if (n != null) const SizedBox(width: 6),
+                  // Tom text utan program: raden behåller sin höjd, så korten ligger i linje
+                  Text(n == null ? '' : _left(n, time),
+                      style: const TextStyle(color: Color(0xFFD8E8F4), fontSize: 8.5)),
                 ],
               ),
               const SizedBox(height: 3),

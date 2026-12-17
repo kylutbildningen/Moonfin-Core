@@ -14,6 +14,7 @@ import 'package:go_router/go_router.dart';
 import '../ui/navigation/destinations.dart';
 import '../ui/widgets/bounded_network_image.dart';
 import 'gm_catchup_screen.dart';
+import 'gm_hero.dart';
 import 'gm_hub.dart';
 import 'gm_region.dart';
 import 'gm_region_player.dart';
@@ -407,44 +408,12 @@ class _GmSportScreenState extends State<GmSportScreen> {
     final sections = _sections(now);
     final all = [for (final s in sections) ...s.events];
     final focused = (_focused != null && all.contains(_focused)) ? _focused : (all.isEmpty ? null : all.first);
-    final heroImage = focused?.image ?? '';
 
     return Scaffold(
       backgroundColor: gmBg,
       body: Stack(
         children: [
-          if (heroImage.isNotEmpty)
-            Positioned(
-              top: 0,
-              right: 0,
-              width: MediaQuery.sizeOf(context).width * 0.62,
-              height: MediaQuery.sizeOf(context).height * 0.62,
-              child: BoundedNetworkImage(imageUrl: heroImage, fit: BoxFit.cover, maxWidth: 1280),
-            ),
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [gmBg, Color(0xCC06101A), Color(0x0006101A)],
-                  stops: [0.25, 0.5, 0.8],
-                ),
-              ),
-            ),
-          ),
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.bottomCenter,
-                  end: Alignment.topCenter,
-                  colors: [gmBg, gmBg, Color(0x0006101A)],
-                  stops: [0.0, 0.4, 0.65],
-                ),
-              ),
-            ),
-          ),
+          Positioned.fill(child: GmHeroBackdrop(gmHeroImages(focused?.image))),
           SafeArea(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

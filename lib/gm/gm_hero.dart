@@ -20,6 +20,28 @@ List<String> gmHeroImages(String? image) {
   ];
 }
 
+/// Programbilden uppe till höger med toningen över hela sidan. Samma yta som i Vesper GM
+/// (1500 x 760 av 1920 x 1080).
+class GmHeroBackdrop extends StatelessWidget {
+  const GmHeroBackdrop(this.urls, {super.key});
+  final List<String> urls;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Align(
+        alignment: Alignment.topRight,
+        child: FractionallySizedBox(
+          widthFactor: 1500 / 1920,
+          heightFactor: 760 / 1080,
+          child: RepaintBoundary(child: GmHeroImage(urls)),
+        ),
+      ),
+      const Positioned.fill(child: RepaintBoundary(child: GmHeroShade())),
+    ],
+  );
+}
+
 /// Första bilden som går att hämta, annars en tonad platta.
 class GmHeroImage extends StatelessWidget {
   const GmHeroImage(this.urls, {super.key});

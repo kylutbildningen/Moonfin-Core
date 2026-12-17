@@ -722,10 +722,10 @@ class _ChannelCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (p != null) ...[
-                    const SizedBox(width: 6),
-                    Text(_left(p, now), style: const TextStyle(color: Color(0xFFD8E8F4), fontSize: 8.5)),
-                  ],
+                  if (p != null) const SizedBox(width: 6),
+                  // Tom text utan program: raden behåller sin höjd, så korten ligger i linje
+                  Text(p == null ? '' : _left(p, now),
+                      style: const TextStyle(color: Color(0xFFD8E8F4), fontSize: 8.5)),
                 ],
               ),
               const SizedBox(height: 3),
