@@ -252,18 +252,65 @@ class GmRegion {
   static final _channels = <String, (DateTime, List<GmHubChannel>)>{};
   static final _prefix = RegExp(r'^[A-Z]{2} · ');
 
+  // Sveriges programbilder: kanalnamn (norm) -> tablån sex timmar framåt. Polyfin ger bara sin
+  // egen kopia av guidens bild, och ur den går det inte att hitta bilden utan text.
+  static var _svTabla = const <String, List<GmHubProgram>>{};
+  static DateTime? _svNext;
+
+  /// Hubben har svarat (eller misslyckats) minst en gång: först då får Polyfins bild visas.
+  static bool get imagesReady => !GmHub.enabled || _svNext != null && !_svLoading;
+  static bool _svLoading = false;
+
+  /// Hämtar Sveriges programbilder en gång i timmen, efter ett fel igen efter fem minuter.
+  /// True när något nytt har kommit.
+  static Future<bool> loadImages() async {
+    final now = DateTime.now();
+    if (!GmHub.enabled || _svLoading || (_svNext?.isAfter(now) ?? false)) return false;
+    _svLoading = _svNext == null;
+    _svNext = now.add(const Duration(minutes: 5));
+    try {
+      final all = await _fetch('SE', 6);
+      final map = <String, List<GmHubProgram>>{};
+      for (final c in all) {
+        map.putIfAbsent(GmHub.norm(c.name), () => c.programs);
+      }
+      _svTabla = map;
+      _svNext = now.add(const Duration(hours: 1));
+    } catch (_) {
+      // Polyfins bild visas så länge.
+    } finally {
+      _svLoading = false;
+    }
+    return true;
+  }
+
+  /// Guidens egen bildadress för ett program på en svensk kanal, eller null.
+  static String? imageOf(String channel, String title, DateTime start) =>
+      findImage(_svTabla[GmHub.norm(channel)] ?? const [], title, start);
+
+  static String? findImage(List<GmHubProgram> programs, String title, DateTime start) {
+    Duration off(GmHubProgram p) => p.start.difference(start).abs();
+    final hit = programs.where((p) => off(p) < const Duration(minutes: 2)).firstOrNull ??
+        programs.where((p) => p.title == title && off(p) < const Duration(minutes: 30)).firstOrNull;
+    return hit == null || hit.image.isEmpty ? null : hit.image;
+  }
+
   static Future<List<GmHubChannel>> channels(String region) async {
     final had = _channels[region];
     if (had != null && DateTime.now().difference(had.$1) < const Duration(minutes: 10)) return had.$2;
+    final out = await _fetch(region, 72);
+    _channels[region] = (DateTime.now(), out);
+    return out;
+  }
+
+  static Future<List<GmHubChannel>> _fetch(String region, int hours) async {
     final res = await gmHttp
-        .get(Uri.parse('${await GmHub.base()}/enhet/kanaler?region=$region&hours=72'))
+        .get(Uri.parse('${await GmHub.base()}/enhet/kanaler?region=$region&hours=$hours'))
         .timeout(const Duration(seconds: 20));
     if (!GmAuth.check(res) || res.statusCode != 200) {
       throw GmHubException('Hubben svarade ${res.statusCode}.');
     }
-    final out = parseChannels(jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>);
-    _channels[region] = (DateTime.now(), out);
-    return out;
+    return parseChannels(jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>);
   }
 
   static List<GmHubChannel> parseChannels(Map<String, dynamic> j) {

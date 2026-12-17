@@ -126,8 +126,10 @@ class GmPlayerController extends ChangeNotifier {
 
   List<GmProg>? programsFor(String channelId) => _programs[channelId];
 
-  GmProg? nowOn(String channelId, DateTime t) {
-    for (final p in _programs[channelId] ?? const <GmProg>[]) {
+  /// Programmet som sänds, eller null när hubben säger att kanalen bara visar en platshållare.
+  GmProg? nowOn(GuideChannel c, DateTime t) {
+    if (GmHub.instance.isOffAir(c.name, t)) return null;
+    for (final p in _programs[c.id] ?? const <GmProg>[]) {
       if (p.isOnAt(t)) return p;
     }
     return null;
@@ -452,7 +454,7 @@ class _Banner extends StatelessWidget {
   Widget build(BuildContext context) {
     if (c.channels.isEmpty) return const SizedBox.shrink();
     final ch = c.channels[c.bannerIndex.clamp(0, c.channels.length - 1)];
-    final p = c.nowOn(ch.id, now);
+    final p = c.nowOn(ch, now);
     final n = c.nextOn(ch.id, now);
     final logo = c.logoUrl(ch);
     // Som Sappa: under kanalens egen logga uppe i hörnet, inte ovanpå den.
@@ -653,7 +655,7 @@ class _ChannelCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = c.nowOn(ch.id, now);
+    final p = c.nowOn(ch, now);
     final n = c.nextOn(ch.id, now);
     final logo = c.logoUrl(ch);
     return Opacity(

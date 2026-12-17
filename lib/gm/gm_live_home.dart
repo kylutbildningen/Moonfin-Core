@@ -17,6 +17,7 @@ import 'gm_hub.dart';
 import 'gm_login_screen.dart';
 import 'gm_region.dart';
 import 'gm_region_player.dart';
+import 'gm_hero.dart';
 import 'gm_stable_list.dart';
 
 const _bg = Color(0xFF06101A);
@@ -138,6 +139,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
       setState(() {});
       // Loggor och platshållartider, högst var tionde minut
       if (GmHub.enabled) unawaited(GmHub.instance.groupsByName());
+      if (_region == 'SE') _loadImages();
     });
   }
 
@@ -189,6 +191,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
     final region = GmRegion.current;
     try {
       if (region != 'SE') return await _loadHub(region);
+      _loadImages();
       final groupsFuture = GmHub.enabled
           ? GmHub.instance.groupsByName()
           : Future.value(const <String, String>{});
@@ -291,8 +294,10 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
     }
   }
 
-  _Program? _nowOn(String channelId, DateTime t) {
-    for (final p in _programs[channelId] ?? const <_Program>[]) {
+  /// Programmet som sänds, eller null när hubben säger att kanalen bara visar en platshållare.
+  _Program? _nowOn(_Channel c, DateTime t) {
+    if (c.isOffAir(t)) return null;
+    for (final p in _programs[c.id] ?? const <_Program>[]) {
       if (p.isOnAt(t)) return p;
     }
     return null;
@@ -310,6 +315,17 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
     if (p == null || p.imageTag == null) return null;
     return _client.imageApi.getPrimaryImageUrl(p.id, maxWidth: maxWidth, tag: p.imageTag);
   }
+
+  /// Heron: bilden utan text först, sedan guidens egen, sist Polyfins kopia.
+  List<String> _heroImages(_Channel c, _Program? p) {
+    if (p == null || (c.token == null && !GmRegion.imagesReady)) return const [];
+    final guide = p.image.isNotEmpty ? p.image : GmRegion.imageOf(c.name, p.name, p.start);
+    return [...gmHeroImages(guide), if (p.image.isEmpty) ?_programImage(p)];
+  }
+
+  void _loadImages() => unawaited(GmRegion.loadImages().then((changed) {
+    if (changed && mounted) setState(() {});
+  }));
 
   String? _channelLogo(_Channel c) => c.logo.isNotEmpty
       ? c.logo
@@ -350,49 +366,26 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
       (c) => c.id == _focusedChannelId,
       orElse: () => visible.isNotEmpty ? visible.first : _Channel('', '', '', null, ''),
     );
-    final heroProgram = focused.id.isEmpty ? null : _nowOn(focused.id, now);
-    final heroImage = _programImage(heroProgram);
+    final heroProgram = focused.id.isEmpty ? null : _nowOn(focused, now);
+    final heroImages = _heroImages(focused, heroProgram);
     final popular = <(_Channel, _Program)>[
       for (final c in visible.take(60))
-        if (_nowOn(c.id, now) case final p? when !c.isOffAir(now) && (p.imageTag != null || p.image.isNotEmpty)) (c, p),
+        if (_nowOn(c, now) case final p? when p.imageTag != null || p.image.isNotEmpty) (c, p),
     ].take(15).toList();
 
     return Scaffold(
       backgroundColor: _bg,
       body: Stack(
         children: [
-          if (heroImage != null)
-            Positioned(
-              top: 0,
-              right: 0,
-              width: MediaQuery.sizeOf(context).width * 0.62,
-              height: MediaQuery.sizeOf(context).height * 0.62,
-              child: BoundedNetworkImage(imageUrl: heroImage, fit: BoxFit.cover, maxWidth: 1280),
-            ),
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [_bg, Color(0xCC06101A), Color(0x0006101A)],
-                  stops: [0.25, 0.5, 0.8],
-                ),
-              ),
-            ),
+          // Samma yta och toning som i Vesper GM (1500 x 760 av 1920 x 1080).
+          Positioned(
+            top: 0,
+            right: 0,
+            width: MediaQuery.sizeOf(context).width * 1500 / 1920,
+            height: MediaQuery.sizeOf(context).height * 760 / 1080,
+            child: RepaintBoundary(child: GmHeroImage(heroImages)),
           ),
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.bottomCenter,
-                  end: Alignment.topCenter,
-                  colors: [_bg, _bg, Color(0x0006101A)],
-                  stops: [0.0, 0.4, 0.65],
-                ),
-              ),
-            ),
-          ),
+          const Positioned.fill(child: RepaintBoundary(child: GmHeroShade())),
           SafeArea(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -496,7 +489,7 @@ class _GmLiveHomeScreenState extends State<GmLiveHomeScreen> {
                             width: width,
                             channel: c,
                             logoUrl: _channelLogo(c),
-                            now: _nowOn(c.id, now),
+                            now: _nowOn(c, now),
                             next: _nextOn(c.id, now),
                             loaded: _programs.containsKey(c.id),
                             time: now,
