@@ -111,11 +111,13 @@ class _Button extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final bool autofocus;
-  const _Button(this.label, this.onPressed, {this.autofocus = false});
+  final FocusNode? focusNode;
+  const _Button(this.label, this.onPressed, {super.key, this.autofocus = false, this.focusNode});
 
   @override
   Widget build(BuildContext context) => GmFocusable(
     autofocus: autofocus,
+    focusNode: focusNode,
     onPressed: onPressed ?? () {},
     builder: (focused) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 11),
@@ -128,6 +130,38 @@ class _Button extends StatelessWidget {
     ),
   );
 }
+
+/// Fråga före något som inte ska hända av misstag. Avbryt är förvalt.
+Future<bool> _confirm(BuildContext context,
+        {required String title, required String text, required String action}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => Dialog(
+        backgroundColor: const Color(0xFF10202F),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(26),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: _style(22, weight: FontWeight.w700)),
+                const SizedBox(height: 10),
+                Text(text, style: _style(15, color: _hint)),
+                const SizedBox(height: 22),
+                Wrap(spacing: 14, runSpacing: 10, children: [
+                  _Button('Avbryt', () => Navigator.of(context).pop(false), autofocus: true),
+                  _Button(action, () => Navigator.of(context).pop(true)),
+                ]),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ) ??
+    false;
 
 /// Inloggning med enhetskod.
 class GmLoginScreen extends StatefulWidget {
@@ -358,7 +392,10 @@ class _GmBlockedScreenState extends State<GmBlockedScreen> {
 
 /// Enhetens namn, konto, giltig till och Logga ut (Konto i menyraden).
 class GmAccountScreen extends StatefulWidget {
-  const GmAccountScreen({super.key});
+  const GmAccountScreen({super.key, this.changeRegion = GmRegion.nextRegion});
+
+  /// Byter region i hubben; testerna byter ut den.
+  final Future<bool> Function() changeRegion;
 
   static Future<void> open(BuildContext context) =>
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const GmAccountScreen()));
@@ -368,37 +405,66 @@ class GmAccountScreen extends StatefulWidget {
 }
 
 class _GmAccountScreenState extends State<GmAccountScreen> {
-  bool _sure = false;
   bool _regionFailed = false;
+
+  // Egna noder: knapparna runt omkring kommer och går med profilen, och då får
+  // markeringen inte glida över till Byt region eller Logga ut.
+  final _back = FocusNode(debugLabel: 'GM Tillbaka');
+  final _switch = FocusNode(debugLabel: 'GM Byt profil');
+
+  bool get _canSwitch =>
+      GmRegion.choices.length > 1 && GmRegion.profile != null && GmRegion.profiles.length > 1;
+  bool _couldSwitch = false;
 
   @override
   void initState() {
     super.initState();
+    _couldSwitch = _canSwitch;
     GmAuth.info.addListener(_changed);
     unawaited(GmAuth.refresh());
     unawaited(GmRegion.loadProfiles());
   }
 
   Future<void> _nextRegion() async {
-    final ok = await GmRegion.nextRegion();
+    final p = GmRegion.profile;
+    final next = GmRegion.upcoming;
+    if (p == null || next == null) return;
+    final sure = await _confirm(context,
+        title: 'Byta region till ${GmRegion.name(next)}?',
+        text: 'Profilen ${p.name} har nu ${GmRegion.name(GmRegion.choice)}. Bytet gäller även i Vesper GM.',
+        action: 'Byt region');
+    if (!sure || !mounted) return;
+    final ok = await widget.changeRegion();
     if (mounted) setState(() => _regionFailed = !ok);
   }
 
   @override
   void dispose() {
     GmAuth.info.removeListener(_changed);
+    _back.dispose();
+    _switch.dispose();
     super.dispose();
   }
 
   void _changed() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    // Profilerna kom först nu: flytta markeringen, om den inte redan flyttats
+    final move = _canSwitch && !_couldSwitch && _back.hasFocus;
+    _couldSwitch = _canSwitch;
+    setState(() {});
+    if (move) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _back.hasFocus) _switch.requestFocus();
+      });
+    }
   }
 
   Future<void> _signOut() async {
-    if (!_sure) {
-      setState(() => _sure = true);
-      return;
-    }
+    final sure = await _confirm(context,
+        title: 'Logga ut?',
+        text: 'Live TV slutar fungera på den här enheten tills du loggar in igen med en ny kod.',
+        action: 'Logga ut');
+    if (!sure || !mounted) return;
     final nav = Navigator.of(context);
     await GmAuth.signOut();
     if (mounted) nav.maybePop();
@@ -455,13 +521,16 @@ class _GmAccountScreenState extends State<GmAccountScreen> {
                   style: _style(13.5, color: _hint)),
               const SizedBox(height: 22),
               Wrap(spacing: 14, runSpacing: 10, children: [
-                _Button('Tillbaka', () => Navigator.of(context).maybePop(), autofocus: true),
+                _Button('Tillbaka', () => Navigator.of(context).maybePop(),
+                    key: const ValueKey('tillbaka'), focusNode: _back, autofocus: !_canSwitch),
                 if (GmRegion.choices.length > 1 && GmRegion.profile != null) ...[
-                  if (!GmRegion.profile!.kids) _Button('Byt region', () => unawaited(_nextRegion())),
-                  if (GmRegion.profiles.length > 1)
-                    _Button('Byt profil', () => unawaited(GmRegion.nextProfile())),
+                  if (!GmRegion.profile!.kids)
+                    _Button('Byt region', () => unawaited(_nextRegion()), key: const ValueKey('region')),
+                  if (_canSwitch)
+                    _Button('Byt profil', () => unawaited(GmRegion.nextProfile()),
+                        key: const ValueKey('profil'), focusNode: _switch, autofocus: true),
                 ],
-                _Button(_sure ? 'Tryck igen för att logga ut' : 'Logga ut', () => unawaited(_signOut())),
+                _Button('Logga ut', () => unawaited(_signOut()), key: const ValueKey('loggaut')),
               ]),
             ],
           ),

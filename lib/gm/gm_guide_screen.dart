@@ -21,6 +21,7 @@ import 'gm_region.dart';
 import 'gm_region_player.dart';
 import 'gm_stable_list.dart';
 import 'gm_stock.dart';
+import 'gm_ui.dart' show GmTextLogo;
 
 const _bg = Color(0xFF06101A);
 const _muted = Color(0xFFB9C9D6);
@@ -697,6 +698,34 @@ class _TimeHeader extends StatelessWidget {
   );
 }
 
+/// Kanalen längst till vänster i tablåraden: logga (annars namnet som textlogga) och namn.
+class GmGuideChannel extends StatelessWidget {
+  final String name;
+  final String? logoUrl;
+  const GmGuideChannel({super.key, required this.name, required this.logoUrl});
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      SizedBox(
+        width: 60,
+        height: 34,
+        child: logoUrl != null
+            ? BoundedNetworkImage(
+                imageUrl: logoUrl!, fit: BoxFit.contain, maxWidth: 120, errorBuilder: (_, _, _) => GmTextLogo(name))
+            : GmTextLogo(name),
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
+      ),
+    ],
+  );
+}
+
 class _GuideRow extends StatelessWidget {
   final _Channel channel;
   final String? logoUrl;
@@ -747,26 +776,7 @@ class _GuideRow extends StatelessWidget {
             margin: const EdgeInsets.only(right: 6),
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(color: _rowBg, borderRadius: BorderRadius.circular(6)),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 60,
-                  height: 34,
-                  child: logoUrl != null
-                      ? BoundedNetworkImage(imageUrl: logoUrl!, fit: BoxFit.contain, maxWidth: 120)
-                      : Center(
-                          child: Text(channel.number,
-                              style: const TextStyle(color: _muted, fontSize: 14))),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(channel.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
-                ),
-              ],
-            ),
+            child: GmGuideChannel(name: channel.name, logoUrl: logoUrl),
           ),
           SizedBox(
             width: gridW,

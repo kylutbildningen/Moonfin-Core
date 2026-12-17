@@ -28,10 +28,12 @@ class GmFocusable extends StatefulWidget {
   final VoidCallback onPressed;
   final VoidCallback? onFocus;
   final bool autofocus;
+  final FocusNode? focusNode;
   final BorderRadius radius;
 
   const GmFocusable({
     super.key,
+    this.focusNode,
     required this.builder,
     required this.onPressed,
     this.onFocus,
@@ -49,6 +51,7 @@ class _GmFocusableState extends State<GmFocusable> {
   @override
   Widget build(BuildContext context) => InkWell(
     autofocus: widget.autofocus,
+    focusNode: widget.focusNode,
     borderRadius: widget.radius,
     onTap: widget.onPressed,
     onFocusChange: (f) {
@@ -65,6 +68,46 @@ class _GmFocusableState extends State<GmFocusable> {
       }
     },
     child: widget.builder(_focused),
+  );
+}
+
+/// Kanalnamnet som textlogga där logga saknas, samma stil som på kanalkorten.
+/// I en liten ruta bryts namnet på två rader och krymper tills hela ord ryms.
+class GmTextLogo extends StatelessWidget {
+  final String name;
+  const GmTextLogo(this.name, {super.key});
+
+  static const minSize = 8.0;
+
+  static TextStyle _style(double size) =>
+      TextStyle(color: Colors.white, fontSize: size, height: 1.1, fontWeight: FontWeight.w800);
+
+  /// Största storleken, högst [max], där namnet ryms i [box] utan att ord delas.
+  static double fit(String name, Size box, double max, [TextStyle base = const TextStyle()]) {
+    for (var size = max; size > minSize; size--) {
+      final p = TextPainter(
+        text: TextSpan(text: name, style: base.merge(_style(size))),
+        textDirection: TextDirection.ltr,
+        maxLines: 2,
+      )..layout(maxWidth: box.width);
+      // minIntrinsicWidth är det längsta ordet
+      final ok = !p.didExceedMaxLines && p.height <= box.height && p.minIntrinsicWidth <= box.width;
+      p.dispose();
+      if (ok) return size;
+    }
+    return minSize;
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => Center(
+      child: Text(name,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          textScaler: TextScaler.noScaling,
+          style: _style(fit(name, box.biggest, 18, DefaultTextStyle.of(context).style))),
+    ),
   );
 }
 

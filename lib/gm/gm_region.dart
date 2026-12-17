@@ -231,11 +231,16 @@ class GmRegion {
     await loadProfiles();
   }
 
+  /// Regionen som [nextRegion] byter till, null när profilen inte kan byta.
+  static String? get upcoming => profile == null || profile!.kids || choices.length < 2
+      ? null
+      : choices[(choices.indexOf(choice) + 1) % choices.length];
+
   /// Nästa region, sparas i hubben på profilen. false = det gick inte.
   static Future<bool> nextRegion() async {
     final p = profile;
-    if (p == null || p.kids || choices.length < 2) return false;
-    final next = choices[(choices.indexOf(choice) + 1) % choices.length];
+    final next = upcoming;
+    if (p == null || next == null) return false;
     try {
       final res = await gmHttp
           .put(Uri.parse('${await GmHub.base()}/vod/profiles/${p.id}'),
