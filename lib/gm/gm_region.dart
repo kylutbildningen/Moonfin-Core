@@ -269,7 +269,14 @@ class GmRegion {
     _svLoading = _svNext == null;
     _svNext = now.add(const Duration(minutes: 5));
     try {
-      final all = await _fetch('SE', 6);
+      List<GmHubChannel> all;
+      try {
+        all = await _fetch('SE', 6);
+      } catch (_) {
+        // Hubben kan svara fel när två anrop kommer i samma ögonblick: ett försök till.
+        await Future<void>.delayed(const Duration(seconds: 2));
+        all = await _fetch('SE', 6);
+      }
       final map = <String, List<GmHubProgram>>{};
       for (final c in all) {
         map.putIfAbsent(GmHub.norm(c.name), () => c.programs);
