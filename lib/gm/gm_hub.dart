@@ -5,6 +5,7 @@
 // via Jellyfin/Polyfin-kanalen, så fördelaren och omkodningen fungerar som vanligt.
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
 import 'package:server_core/server_core.dart';
@@ -393,8 +394,18 @@ class GmHub {
   Set<String> _ppvNames = const {};
 
   /// Hubbens logga för en Polyfin-kanal, samma som i Vesper GM. Null om hubben saknar kanalen.
-  /// Logotyperna ligger bara på hemnätet: utanför det gäller Polyfins.
-  String? logoOf(String channelName) => _origin == _local ? _logoByName[norm(channelName)] : null;
+  /// Hubben ger kontot publika adresser (`/live/logo/<nyckel>/<fil>`), så de gäller också utanför
+  /// hemnätet. En äldre hubb nämner hemnätets adress: den går bara att hämta hemma, och utanför
+  /// gäller då Polyfins logga.
+  String? logoOf(String channelName) {
+    final logo = _logoByName[norm(channelName)];
+    return logo != null && logoReachable(logo, home: _origin == _local, local: _local) ? logo : null;
+  }
+
+  /// Går [logo] att hämta härifrån? Allt utom hemnätets adress ([local]) när appen är ute.
+  @visibleForTesting
+  static bool logoReachable(String logo, {required bool home, required String local}) =>
+      home || local.isEmpty || !logo.startsWith(local);
 
   /// Kanalen visar bara en platshållare ("Sändningsuppehåll") vid [t]. Hubben avgör vad som är en platshållare.
   bool isOffAir(String channelName, DateTime t) => offAirAt(_offAirByName[norm(channelName)], t);
