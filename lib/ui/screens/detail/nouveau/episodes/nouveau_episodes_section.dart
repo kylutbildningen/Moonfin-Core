@@ -6,6 +6,7 @@ import 'package:moonfin/util/season_queue_context.dart';
 
 import '../../../../../data/models/aggregated_item.dart';
 import '../../../../../data/viewmodels/item_detail_view_model.dart';
+import '../../../../../gm/gm_aired.dart';
 import '../../../../../l10n/app_localizations.dart';
 import '../../../../../preference/preference_constants.dart';
 import '../../../../../preference/user_preferences.dart';
@@ -648,9 +649,14 @@ class NouveauEpisodesSectionState extends State<NouveauEpisodesSection> {
   _EpisodeLayout _episodeLayoutFor(
     BuildContext context,
     double availableWidth,
-    TextScaler textScaler,
-  ) {
+    TextScaler textScaler, {
+    bool hasAired = false,
+  }) {
     final compact = _isCompactMobile(context);
+    // GM: plats för raden med sändningsdatum när något avsnitt har ett.
+    final airedExtent = hasAired
+        ? NouveauLandscapeMediaCard.airedExtent(textScaler)
+        : 0.0;
 
     if (compact) {
       final metrics = NouveauSpacing.compactEpisodes;
@@ -661,7 +667,7 @@ class NouveauEpisodesSectionState extends State<NouveauEpisodesSection> {
 
       final contentHeight = textScaler.scale(92).clamp(92.0, 124.0);
 
-      final railHeight = imageHeight + 10 + contentHeight + 6;
+      final railHeight = imageHeight + 10 + contentHeight + 6 + airedExtent;
 
       return _EpisodeLayout(
         viewportWidth: availableWidth,
@@ -689,7 +695,7 @@ class NouveauEpisodesSectionState extends State<NouveauEpisodesSection> {
 
     final contentHeight = textScaler.scale(82).clamp(82.0, 118.0);
 
-    final railHeight = imageHeight + contentHeight + 16;
+    final railHeight = imageHeight + contentHeight + 16 + airedExtent;
 
     return _EpisodeLayout(
       viewportWidth: availableWidth,
@@ -894,6 +900,8 @@ class NouveauEpisodesSectionState extends State<NouveauEpisodesSection> {
           context,
           availableWidth,
           MediaQuery.textScalerOf(context),
+          // GM: raden blir en textrad högre när avsnitten har sändningsdatum.
+          hasAired: episodes.any((e) => gmAired(e.premiereDate) != null),
         );
 
         final compact = _isCompactMobile(context);

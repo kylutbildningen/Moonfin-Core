@@ -12,6 +12,7 @@ import 'package:moonfin_design/moonfin_design.dart';
 import '../../../../data/models/aggregated_item.dart';
 import '../../../../data/services/seerr/seerr_api_models.dart';
 import '../../../../data/viewmodels/item_detail_view_model.dart';
+import '../../../../gm/gm_aired.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../preference/detail_section_layout.dart';
 import '../../../../preference/seerr_preferences.dart';
@@ -1850,6 +1851,8 @@ class _FrostDetailContentState extends State<FrostDetailContent>
     final caps = [
       if (number != null) l10n.episodeNumber(number).toUpperCase(),
       if (phone && runtime != null) formatRuntimeShort(runtime).toUpperCase(),
+      // GM: sändningsdatumet på avsnittets rad, raden har fast höjd på tv.
+      ?gmAired(episode.premiereDate)?.toUpperCase(),
     ].join(' · ');
 
     return _FrostFocus(

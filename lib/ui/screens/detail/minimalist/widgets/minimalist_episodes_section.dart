@@ -6,6 +6,7 @@ import 'package:moonfin/util/season_queue_context.dart';
 
 import '../../../../../data/models/aggregated_item.dart';
 import '../../../../../data/viewmodels/item_detail_view_model.dart';
+import '../../../../../gm/gm_aired.dart';
 import '../../../../../l10n/app_localizations.dart';
 import '../../../../../preference/user_preferences.dart';
 import '../../../../../util/artwork_request_size.dart';
@@ -194,17 +195,35 @@ class _MinimalistEpisodesSectionState extends State<MinimalistEpisodesSection> {
 
   /// The room under the still. Measured rather than guessed, or a larger user
   /// scale clips the second line of the title.
-  double _titleBlockHeight(BuildContext context, double cardWidth) {
+  double _titleBlockHeight(
+    BuildContext context,
+    double cardWidth, {
+    required bool aired,
+  }) {
     final line =
         MediaQuery.textScalerOf(context)
             .scale(MinimalistEpisodeCard.titleFontSize(cardWidth)) *
         MinimalistEpisodeCard.titleLineHeight;
+    // GM: en rad till under titeln när avsnitten har sändningsdatum.
+    final airedLine = aired
+        ? MinimalistEpisodeCard.airedGap +
+              (MediaQuery.textScalerOf(
+                        context,
+                      ).scale(MinimalistEpisodeCard.airedFontSize(cardWidth)) *
+                      MinimalistEpisodeCard.airedLineHeight)
+                  .ceilToDouble()
+        : 0.0;
     return MinimalistEpisodeCard.titleGap +
-        line * MinimalistEpisodeCard.titleMaxLines;
+        line * MinimalistEpisodeCard.titleMaxLines +
+        airedLine;
   }
 
-  double _railHeight(BuildContext context, double cardWidth) =>
-      cardWidth * 9 / 16 + _titleBlockHeight(context, cardWidth);
+  double _railHeight(
+    BuildContext context,
+    double cardWidth, {
+    required bool aired,
+  }) =>
+      cardWidth * 9 / 16 + _titleBlockHeight(context, cardWidth, aired: aired);
 
   /// How tall the still may be, once the tabs and the title have taken their
   /// share of whatever the layout allowed.
@@ -213,11 +232,17 @@ class _MinimalistEpisodesSectionState extends State<MinimalistEpisodesSection> {
   /// will be drawn at is the thing this is working out. Reserving the smaller
   /// one would leave the second line nowhere to go on any card wide enough to
   /// step up.
-  double? _stillBudget(BuildContext context, bool showTabs) {
+  double? _stillBudget(
+    BuildContext context,
+    bool showTabs, {
+    required bool aired,
+  }) {
     final budget = widget.maxHeight;
     if (budget == null || !budget.isFinite) return null;
     final chrome = showTabs ? SlidingPillTabs.height + _kTabsToRail : 0.0;
-    return budget - chrome - _titleBlockHeight(context, double.infinity);
+    return budget -
+        chrome -
+        _titleBlockHeight(context, double.infinity, aired: aired);
   }
 
   @override
@@ -249,6 +274,9 @@ class _MinimalistEpisodesSectionState extends State<MinimalistEpisodesSection> {
     // there's somewhere else to go, and the rail takes over as the way in.
     final showTabs = seasons.length > 1;
 
+    // GM: raden får plats för sändningsdatum när något avsnitt har ett.
+    final aired = all.any((e) => gmAired(e.premiereDate) != null);
+
     // Sized from the width the rail actually has, after whatever insets the
     // layout put either side of it, rather than the width of the screen.
     return LayoutBuilder(
@@ -256,10 +284,10 @@ class _MinimalistEpisodesSectionState extends State<MinimalistEpisodesSection> {
         final cardWidth = minimalistEpisodeCardWidth(
           constraints.maxWidth,
           landscape: widget.landscape,
-          maxStillHeight: _stillBudget(context, showTabs),
+          maxStillHeight: _stillBudget(context, showTabs, aired: aired),
           prefs: widget.prefs,
         );
-        final railHeight = _railHeight(context, cardWidth);
+        final railHeight = _railHeight(context, cardWidth, aired: aired);
         _railStride =
             cardWidth + minimalistEpisodeRailGap(landscape: widget.landscape);
         _startOnEpisode(episodes, selected);
