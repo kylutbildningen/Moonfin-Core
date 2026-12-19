@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 
 import '../../../../data/models/aggregated_item.dart';
+import '../../../../gm/gm_aired.dart';
 import '../../../../data/viewmodels/item_detail_view_model.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../util/platform_detection.dart';
@@ -173,6 +174,16 @@ class _EpisodeTile extends StatelessWidget {
                     color: MarqueeTheme.text,
                   ),
                 ),
+                // GM: sändningsdatumet under avsnittets namn.
+                if (gmAired(episode.premiereDate) case final aired?) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    aired,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, color: MarqueeTheme.faint),
+                  ),
+                ],
                 if (time.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(

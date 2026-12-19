@@ -70,6 +70,7 @@ import '../../widgets/skeleton/skeleton_detail_screen.dart';
 import '../../widgets/skeleton/skeleton_shimmer.dart';
 import '../../../data/repositories/seerr_repository.dart';
 import '../../../data/services/seerr/seerr_api_models.dart';
+import '../../../gm/gm_aired.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../util/error_message.dart';
 import '../../widgets/quick_return_wrapper.dart';
@@ -16498,9 +16499,18 @@ class _EpisodesRow extends StatelessWidget {
     final labelLine = MediaQuery.textScalerOf(
       context,
     ).scale((labelStyle?.fontSize ?? 12) * (labelStyle?.height ?? 1.4));
+    // GM: en rad till för sändningsdatumet när något avsnitt i raden har ett.
+    final airedStyle = Theme.of(context).textTheme.labelSmall;
+    final airedLine = episodes.any((e) => gmAired(e.premiereDate) != null)
+        ? MediaQuery.textScalerOf(context).scale(
+                (airedStyle?.fontSize ?? 11) * (airedStyle?.height ?? 1.5),
+              ) +
+              4
+        : 0.0;
 
     return SizedBox(
-      height: _kDetailRowTopInset + imageHeight + 10 + labelLine + 6,
+      height:
+          _kDetailRowTopInset + imageHeight + 10 + labelLine + 6 + airedLine,
       child: ListView.separated(
         controller: scrollController,
         scrollDirection: Axis.horizontal,
@@ -16599,6 +16609,8 @@ class _EpisodeListCardState extends State<_EpisodeListCard>
               ? '${runtime.inHours}h ${runtime.inMinutes.remainder(60)}m'
               : '${runtime.inMinutes}m')
         : null;
+    // GM: sändningsdatumet på en egen rad under titeln.
+    final aired = gmAired(ep.premiereDate);
     final prefs = GetIt.instance<UserPreferences>();
     final focusColor = Color(prefs.get(UserPreferences.focusColor).colorValue);
     final maxH = widget.isMobile ? 250 : (250 * desktopScale).round();
@@ -16771,6 +16783,22 @@ class _EpisodeListCardState extends State<_EpisodeListCard>
                         ],
                       ),
                     ),
+                    // GM: sändningsdatumet, raden får sin plats i _EpisodesRow.
+                    if (aired != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+                        child: Text(
+                          aired,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: AppColorScheme.onSurface.withValues(
+                                  alpha: 0.8,
+                                ),
+                              ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                   ],
                 ),
                 if (showFocusBorder || widget.isCurrent)
@@ -17134,6 +17162,11 @@ class DetailEpisodeCardState extends State<DetailEpisodeCard>
               ? '${runtime.inHours}h ${runtime.inMinutes.remainder(60)}m'
               : '${runtime.inMinutes}m')
         : null;
+    // GM: sändningsdatumet sist på raden med speltiden, kortet har fast höjd.
+    final aired = gmAired(episode.premiereDate);
+    final metaText = runtimeText == null
+        ? aired
+        : gmWithAired(runtimeText, aired);
 
     final prefs = GetIt.instance<UserPreferences>();
     final focusColor = Color(prefs.get(UserPreferences.focusColor).colorValue);
@@ -17299,7 +17332,7 @@ class DetailEpisodeCardState extends State<DetailEpisodeCard>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              if (runtimeText != null) ...[
+                              if (metaText != null) ...[
                                 const SizedBox(height: 2),
                                 // A phone's card is a fixed height with no room for the
                                 // Incomplete badge on a line of its own.
@@ -17314,7 +17347,7 @@ class DetailEpisodeCardState extends State<DetailEpisodeCard>
                                         scale: desktopScale,
                                         slot: AnimeMarkerPlacement.beside,
                                         leading: Text(
-                                          runtimeText,
+                                          metaText,
                                           style: Theme.of(context)
                                               .textTheme
                                               .bodySmall
@@ -17323,6 +17356,7 @@ class DetailEpisodeCardState extends State<DetailEpisodeCard>
                                                     .withValues(alpha: 0.8),
                                               ),
                                           maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
                                     ),

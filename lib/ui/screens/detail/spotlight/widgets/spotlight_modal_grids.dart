@@ -4,6 +4,7 @@ import 'package:server_core/server_core.dart';
 
 import '../../../../../data/models/aggregated_item.dart';
 import '../../../../../data/services/seerr/seerr_api_models.dart';
+import '../../../../../gm/gm_aired.dart';
 import '../../../../../preference/preference_constants.dart';
 import '../../../../../preference/user_preferences.dart';
 import '../../../../../util/focus/dpad_keys.dart';
@@ -211,7 +212,10 @@ class SpotlightMediaGridSection extends StatelessWidget {
                       key: ValueKey(cellKeys[i]),
                       posterBadgeItemId: isSeerrItem ? null : entry.id,
                       title: entry.name,
-                      subtitle: entry.personRole,
+                      // GM: sändningsdatumet under avsnittets namn.
+                      subtitle: entry.type == 'Episode'
+                          ? gmAired(entry.premiereDate) ?? entry.personRole
+                          : entry.personRole,
                       titleColor: titleColor,
                       imageUrl: spotlightItemImageUrl(imageApi, entry),
                       width: metrics.cellWidth,

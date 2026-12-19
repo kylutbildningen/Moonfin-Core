@@ -23,6 +23,7 @@ import 'package:volume_controller/volume_controller.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../../data/utils/chapter_markers.dart';
+import '../../../gm/gm_aired.dart';
 import '../../../data/utils/episode_cast_utils.dart';
 import '../../../data/utils/server_trickplay.dart';
 import '../../../data/utils/trickplay_headers.dart';
@@ -5402,15 +5403,19 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final String title;
     final String? seriesName;
     final String? episodeInfo;
+    // GM: avsnittets sändningsdatum står sist på raden under seriens titel.
+    String? aired;
     if (item is AggregatedItem) {
       title = item.name;
       seriesName = item.seriesName;
+      aired = gmAired(item.premiereDate);
       episodeInfo = item.indexNumber != null
           ? 'S${item.parentIndexNumber ?? '?'}:E${item.indexNumber}'
           : null;
     } else if (item is Map) {
       title = (item['Name'] ?? '') as String;
       seriesName = item['SeriesName'] as String?;
+      aired = gmAiredRaw(item['PremiereDate']);
       episodeInfo = item['IndexNumber'] != null
           ? 'S${item['ParentIndexNumber'] ?? '?'}:E${item['IndexNumber']}'
           : null;
@@ -5418,6 +5423,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       final meta = _manager.currentOfflineMetadata;
       title = (meta?['Name'] as String?) ?? item.split('/').last;
       seriesName = meta?['SeriesName'] as String?;
+      aired = gmAiredRaw(meta?['PremiereDate']);
       final idx = meta?['IndexNumber'] as int?;
       final parentIdx = meta?['ParentIndexNumber'] as int?;
       episodeInfo = idx != null ? 'S${parentIdx ?? '?'}:E$idx' : null;
@@ -5427,10 +5433,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       episodeInfo = null;
     }
 
-    final titleText = [
-      ?episodeInfo,
-      title,
-    ].where((s) => s.isNotEmpty).join(' - ');
+    final titleText = gmWithAired(
+      [?episodeInfo, title].where((s) => s.isNotEmpty).join(' - '),
+      episodeInfo == null ? null : aired,
+    );
     final logoUrl = _logoUrlForQueueItem(item);
 
     return Column(

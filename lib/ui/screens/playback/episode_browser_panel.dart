@@ -6,6 +6,7 @@ import 'package:moonfin_design/moonfin_design.dart';
 import 'package:server_core/server_core.dart';
 
 import '../../../data/models/aggregated_item.dart';
+import '../../../gm/gm_aired.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../preference/user_preferences.dart';
 import '../../../util/focus/dpad_keys.dart';
@@ -280,7 +281,11 @@ class _EpisodeRowState extends State<_EpisodeRow> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          episodeBrowserLine(l10n, episode),
+                          // GM: sändningsdatumet sist på avsnittets rad.
+                          [
+                            episodeBrowserLine(l10n, episode),
+                            ?gmAired(episode.premiereDate),
+                          ].where((part) => part.isNotEmpty).join(' · '),
                           style: const TextStyle(
                             color: Colors.white54,
                             fontSize: 12,

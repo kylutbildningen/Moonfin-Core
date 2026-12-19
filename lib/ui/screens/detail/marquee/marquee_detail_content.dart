@@ -15,6 +15,7 @@ import '../../../../data/repositories/item_mutation_repository.dart';
 import '../../../../data/services/seerr/seerr_api_models.dart';
 import '../../../../data/viewmodels/seerr_media_detail_view_model.dart';
 import '../../../../data/viewmodels/item_detail_view_model.dart';
+import '../../../../gm/gm_aired.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../preference/detail_section_layout.dart';
 import '../../../../preference/seerr_preferences.dart';
@@ -1857,6 +1858,8 @@ class _MarqueeDetailContentState extends State<MarqueeDetailContent>
         if (runtime != null && runtime > Duration.zero)
           formatRuntimeShort(runtime),
         ?left,
+        // GM: sändningsdatumet sist på kortets rad under namnet.
+        ?gmAired(episode.premiereDate),
       ].join(' · '),
       imageUrl: _episodeImage(episode, m),
       aspectRatio: 16 / 9,

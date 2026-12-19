@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:moonfin_design/moonfin_design.dart';
 
 import '../../../../../data/models/aggregated_item.dart';
+import '../../../../../gm/gm_aired.dart';
 import '../../../../../l10n/app_localizations.dart';
 import '../../../../../util/focus/dpad_keys.dart';
 import '../../../../widgets/focus/focusable_wrapper.dart';
@@ -13,6 +14,15 @@ import '../../../../widgets/offline_aware_image.dart';
 import '../../../../widgets/poster_badges.dart';
 
 class NouveauLandscapeMediaCard extends StatefulWidget {
+  // GM: måtten för raden med sändningsdatum, så att avsnittsraden ger plats.
+  static const double airedGap = 3;
+  static const double airedFontSize = 12;
+  static const double airedLineHeight = 1.3;
+
+  static double airedExtent(TextScaler textScaler) =>
+      airedGap +
+      textScaler.scale(airedFontSize * airedLineHeight).ceilToDouble();
+
   final AggregatedItem item;
   final String? imageUrl;
 
@@ -119,6 +129,28 @@ class NouveauLandscapeMediaCardState
 
   bool get _showEpisodeLabel =>
       item.type == 'Episode' && item.indexNumber != null;
+
+  // GM: sändningsdatumet, bara för avsnitt.
+  String? get _aired =>
+      item.type == 'Episode' ? gmAired(item.premiereDate) : null;
+
+  Widget _buildAired(TextTheme textTheme, Color foreground, String aired) {
+    return Padding(
+      padding: const EdgeInsets.only(
+        top: NouveauLandscapeMediaCard.airedGap,
+      ),
+      child: Text(
+        aired,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: textTheme.bodySmall?.copyWith(
+          color: foreground.withValues(alpha: 0.62),
+          fontSize: NouveauLandscapeMediaCard.airedFontSize,
+          height: NouveauLandscapeMediaCard.airedLineHeight,
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -658,6 +690,7 @@ class NouveauLandscapeMediaCardState
     final foreground = AppColorScheme.onSurface;
 
     final overview = widget.hideOverview ? '' : (item.overview ?? '').trim();
+    final aired = _aired;
 
     if (widget.compactLayout) {
       return MouseRegion(
@@ -747,6 +780,9 @@ class NouveauLandscapeMediaCardState
                       ),
                     ],
                   ),
+
+                  // GM: sändningsdatumet under avsnittets namn.
+                  if (aired != null) _buildAired(textTheme, foreground, aired),
 
                   if (overview.isNotEmpty) ...[
                     const SizedBox(height: 6),
@@ -878,6 +914,9 @@ class NouveauLandscapeMediaCardState
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+
+                  // GM: sändningsdatumet under avsnittets namn.
+                  if (aired != null) _buildAired(textTheme, foreground, aired),
 
                   if (overview.isNotEmpty) ...[
                     const SizedBox(height: 7),

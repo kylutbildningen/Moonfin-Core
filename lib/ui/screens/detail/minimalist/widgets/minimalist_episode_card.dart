@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:moonfin_design/moonfin_design.dart';
 
 import '../../../../../data/models/aggregated_item.dart';
+import '../../../../../gm/gm_aired.dart';
 import '../../../../widgets/media_badge.dart';
 import '../../../../widgets/offline_aware_image.dart';
 
@@ -18,6 +19,11 @@ class MinimalistEpisodeCard extends StatefulWidget {
 
   /// The face steps down on a card too narrow to carry the larger one.
   static double titleFontSize(double width) => width >= 240 ? 18 : 15;
+
+  // GM: måtten för raden med sändningsdatum, som avsnittsraden ger plats åt.
+  static const double airedGap = 2;
+  static const double airedLineHeight = 1.25;
+  static double airedFontSize(double width) => width >= 240 ? 14 : 12;
 
   final AggregatedItem episode;
   final String? imageUrl;
@@ -132,6 +138,30 @@ class _MinimalistEpisodeCardState extends State<MinimalistEpisodeCard> {
                   ),
                 ),
               ),
+              // GM: sändningsdatumet under avsnittets namn.
+              if (gmAired(widget.episode.premiereDate) case final aired?)
+                Padding(
+                  padding: const EdgeInsets.only(
+                    top: MinimalistEpisodeCard.airedGap,
+                  ),
+                  child: Text(
+                    aired,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColorScheme.onSurface.withValues(alpha: 0.75),
+                      fontWeight: FontWeight.w500,
+                      fontSize: MinimalistEpisodeCard.airedFontSize(
+                        widget.width,
+                      ),
+                      height: MinimalistEpisodeCard.airedLineHeight,
+                      shadows: const [
+                        Shadow(blurRadius: 8, color: Color(0xEB000000)),
+                        Shadow(blurRadius: 3, color: Color(0xD9000000)),
+                      ],
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
